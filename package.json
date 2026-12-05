@@ -10,7 +10,9 @@
   "dependencies": {
     "next": "^16.0.0",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "tesseract.js": "6.0.1",
+    "pdfjs-dist": "4.10.38"
   },
   "devDependencies": {
     "typescript": "^5.9.0",

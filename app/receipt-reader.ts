@@ -30,12 +30,13 @@ export async function readReceipt(file:File):Promise<string[]>{
  if(!file.size||file.size>20_000_000)throw new Error('Archivo vacío o superior a 20 MB.');
  let worker:Awaited<ReturnType<typeof import('tesseract.js')['createWorker']>>|undefined;
  async function ocr(image:File|HTMLCanvasElement){
-  if(!worker){const t=await import('tesseract.js');worker=await t.createWorker('spa');await worker.setParameters({tessedit_pageseg_mode:t.PSM.SPARSE_TEXT,preserve_interword_spaces:'1'});}
+  const t=await import('tesseract.js');
+  if(!worker){worker=await t.createWorker('spa');await worker.setParameters({tessedit_pageseg_mode:t.PSM.SPARSE_TEXT,preserve_interword_spaces:'1'});}
   const first=(await worker.recognize(image)).data.text;
   if(parseNet(first))return first;
-  await worker.setParameters({tessedit_pageseg_mode:'6',preserve_interword_spaces:'1'});
+  await worker.setParameters({tessedit_pageseg_mode:t.PSM.SINGLE_BLOCK,preserve_interword_spaces:'1'});
   try{const second=(await worker.recognize(image)).data.text;return parseNet(second)?second:first+'\n'+second;}
-  finally{await worker.setParameters({tessedit_pageseg_mode:'11'});}
+  finally{await worker.setParameters({tessedit_pageseg_mode:t.PSM.SPARSE_TEXT});}
  }
  try{
   if(file.type==='application/pdf'||/\.pdf$/i.test(file.name)){

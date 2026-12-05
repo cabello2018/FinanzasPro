@@ -1,13 +1,28 @@
 export function parseNet(text:string):string {
+ const lines=text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().split('\n').map(s=>s.trim()).filter(Boolean);
+ const label=/(?:\b(?:total\s+net[oa]|net[oa]\s+(?:a\s+)?(?:pagar|cobrar|percibir)|liquido\s+(?:a\s+)?(?:pagar|cobrar|percibir)|importe\s+net[oa]|sueldo\s+neto|neto\s+liquidado|total\s+a\s+cobrar|total\s+a\s+percibir)\b|\bnet[oa]\b)/;
+ const other=/\b(?:bruto|haberes|descuentos|deducciones|cuil|cuit|legajo|fecha|periodo|aporte|jubilacion)\b/;
+ function amounts(s:string){
+  return [...s.matchAll(/(?<![\d.,/-])(?:\$\s*)?(\d{1,3}(?:[. ]\d{3})+(?:,\d{2})?|\d{1,3}(?:,\d{3})+(?:\.\d{2})?|\d+(?:[,.]\d{2})?)(?![\d.,/-])/g)].flatMap(m=>{
+   const v=m[1].replace(/ /g,'');let n='';
+   if(/^\d+(?:\.\d{3})*,\d{2}$/.test(v))n=v.replace(/\./g,'').replace(',','.');
+   else if(/^\d{1,3}(?:,\d{3})+\.\d{2}$/.test(v))n=v.replace(/,/g,'');
+   else if(/^\d{1,3}(?:[.,]\d{3})+$/.test(v))n=v.replace(/[.,]/g,'');
+   else if(/^\d+(?:\.\d{2})?$/.test(v))n=v;
+   if(!n||Number(n)<=0||Number(n)>999999999999)return [];
+   // Integers without grouping or currency can be document IDs, not amounts.
+   if(!/[., $]/.test(m[0])&&!m[0].includes('$')&&v.length<5)return [];
+   const [a,b='']=n.split('.');return [a.replace(/^0+(?=\d)/,'')+'.'+b.padEnd(2,'0')];
+  });
+ }
  const found=new Set<string>();
- for(const line of text.split('\n')){
-  const normalized=line.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-  const m=normalized.match(/\b(?:neto\s+a\s+(?:pagar|cobrar)|total\s+neto|liquido\s+a\s+cobrar|importe\s+neto)\b(.*)/);
-  if(!m)continue;
-  const values=m[1].match(/\d[\d.,]*[,.]\d{2}\b/g)||[];
-  if(values.length!==1)continue;
-  const v=values[0];const n=/^\d+(?:\.\d{3})*,\d{2}$/.test(v)?v.replace(/\./g,'').replace(',','.'): /^\d+\.\d{2}$/.test(v)?v:'';
-  if(n)found.add(n);
+ for(let i=0;i<lines.length;i++){
+  const m=lines[i].match(label);if(!m||m.index===undefined)continue;
+  const tail=lines[i].slice(m.index+m[0].length);
+  if(other.test(tail))continue;
+  let v=amounts(tail);
+  if(!v.length&&i+1<lines.length&&!other.test(lines[i+1])&&!label.test(lines[i+1])&&/^[\s$:=\d.,]+$/.test(lines[i+1]))v=amounts(lines[i+1]);
+  if(v.length===1)found.add(v[0]);else if(v.length>1)return '';
  }
  return found.size===1?[...found][0]:'';
 }
@@ -16,7 +31,11 @@ export async function readReceipt(file:File):Promise<string[]>{
  let worker:Awaited<ReturnType<typeof import('tesseract.js')['createWorker']>>|undefined;
  async function ocr(image:File|HTMLCanvasElement){
   if(!worker){const t=await import('tesseract.js');worker=await t.createWorker('spa');await worker.setParameters({tessedit_pageseg_mode:t.PSM.SPARSE_TEXT,preserve_interword_spaces:'1'});}
-  return (await worker.recognize(image)).data.text;
+  const first=(await worker.recognize(image)).data.text;
+  if(parseNet(first))return first;
+  await worker.setParameters({tessedit_pageseg_mode:'6',preserve_interword_spaces:'1'});
+  try{const second=(await worker.recognize(image)).data.text;return parseNet(second)?second:first+'\n'+second;}
+  finally{await worker.setParameters({tessedit_pageseg_mode:'11'});}
  }
  try{
   if(file.type==='application/pdf'||/\.pdf$/i.test(file.name)){

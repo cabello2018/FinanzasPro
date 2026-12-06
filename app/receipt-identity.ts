@@ -1,6 +1,7 @@
+export function validCuil(value:string){if(!/^2[03467]\d{9}$/.test(value))return false;const weights=[5,4,3,2,7,6,5,4,3,2];return (11-value.slice(0,10).split('').reduce((sum,d,j)=>sum+Number(d)*weights[j],0)%11)%11===Number(value[10]);}
 export function parseIdentity(text:string){
  const lines=text.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
- const names=new Set<string>(),ids=new Set<string>(),cuilIds=new Set<string>();
+ const names=new Set<string>(),ids=new Set<string>(),cuilIds=new Set<string>(),cuils=new Set<string>();
  const label=/\b(?:apellido[s]?\s*(?:y|,|\/)\s*nombre[s]?|nombre[s]?\s*(?:y|,|\/)\s*apellido[s]?|nombre\s+completo|trabajador|empleado)\b\s*[:\-]?\s*/i;
  for(let i=0;i<lines.length;i++){
   const l=lines[i].normalize('NFC');
@@ -18,8 +19,8 @@ export function parseIdentity(text:string){
   if(labelCuil&&labelCuil.index!==undefined){
    const tail=(l.slice(labelCuil.index+labelCuil[0].length)||lines[i+1]||'').replace(/^(?:n[°ºo.]?\s*[:.-]?\s*)/i,'');
    const m=tail.match(/^(2[03467])[\s.\-–—]*(\d(?:[\s.]?\d){7})[\s.\-–—]*(\d)(?!\d)/);
-   if(m){const number=m[1]+m[2].replace(/\D/g,'')+m[3];const weights=[5,4,3,2,7,6,5,4,3,2];const check=(11-number.slice(0,10).split('').reduce((sum,d,j)=>sum+Number(d)*weights[j],0)%11)%11;if(check===Number(number[10]))cuilIds.add(number.slice(2,10).replace(/^0(?=\d{7}$)/,''));}
+   if(m){const number=m[1]+m[2].replace(/\D/g,'')+m[3];cuils.add(number);if(validCuil(number))cuilIds.add(number.slice(2,10).replace(/^0(?=\d{7}$)/,''));}
   }
  }
- return {employee:names.size===1?[...names][0]:'',dni:ids.size===1&&(!cuilIds.size||(cuilIds.size===1&&Number([...ids][0])===Number([...cuilIds][0])))?[...ids][0]:ids.size===0&&cuilIds.size===1?[...cuilIds][0]:''};
+ return {cuil:cuils.size===1?[...cuils][0]:'',employee:names.size===1?[...names][0]:'',dni:ids.size===1&&(!cuilIds.size||(cuilIds.size===1&&Number([...ids][0])===Number([...cuilIds][0])))?[...ids][0]:ids.size===0&&cuilIds.size===1?[...cuilIds][0]:''};
 }

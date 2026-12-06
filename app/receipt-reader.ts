@@ -1,6 +1,7 @@
+import {parseIdentity} from './receipt-identity';
 export function parseNet(text:string):string {
  const lines=text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().split('\n').map(s=>s.trim()).filter(Boolean);
- const label=/(?:\b(?:total\s+net[oa]|net[oa]\s+(?:a\s+)?(?:pagar|cobrar|percibir)|liquido\s+(?:a\s+)?(?:pagar|cobrar|percibir)|importe\s+net[oa]|sueldo\s+neto|neto\s+liquidado|total\s+a\s+cobrar|total\s+a\s+percibir)\b|\bnet[oa]\b)/;
+ const label=/(?:\b(?:total\s+net[oa]|net[oa]\s+(?:a\s+)?(?:pagar|cobrar|percibir)|liquido\s+(?:a\s+)?(?:pagar|cobrar|percibir)|importe\s+net[oa]|sueldo\s+neto|neto\s+liquidado|(?:total|monto|importe)\s+(?:neto\s+)?a\s+cobrar|total\s+a\s+percibir)\b|\bnet[oa]\b)/;
  const other=/\b(?:bruto|haberes|descuentos|deducciones|cuil|cuit|legajo|fecha|periodo|aporte|jubilacion)\b/;
  function amounts(s:string){
   return [...s.matchAll(/(?<![\d.,/-])(?:\$\s*)?(\d{1,3}(?:[. ]\d{3})+(?:,\d{2})?|\d{1,3}(?:,\d{3})+(?:\.\d{2})?|\d+(?:[,.]\d{2})?)(?![\d.,/-])/g)].flatMap(m=>{
@@ -29,15 +30,26 @@ export function parseNet(text:string):string {
 export async function readReceipt(file:File):Promise<string[]>{
  if(!file.size||file.size>20_000_000)throw new Error('Archivo vacío o superior a 20 MB.');
  let worker:Awaited<ReturnType<typeof import('tesseract.js')['createWorker']>>|undefined;
- async function ocr(image:File|HTMLCanvasElement){
+ function score(text:string){const id=parseIdentity(text);return Number(!!id.employee)+Number(!!id.dni)+Number(!!parseNet(text));}
+ async function ocr(image:HTMLCanvasElement){
   const t=await import('tesseract.js');
-  if(!worker){worker=await t.createWorker('spa');await worker.setParameters({tessedit_pageseg_mode:t.PSM.SPARSE_TEXT,preserve_interword_spaces:'1'});}
-  const first=(await worker.recognize(image)).data.text;
-  if(parseNet(first))return first;
-  await worker.setParameters({tessedit_pageseg_mode:t.PSM.SINGLE_BLOCK,preserve_interword_spaces:'1'});
-  try{const second=(await worker.recognize(image)).data.text;return parseNet(second)?second:first+'\n'+second;}
-  finally{await worker.setParameters({tessedit_pageseg_mode:t.PSM.SPARSE_TEXT});}
+  if(!worker)worker=await t.createWorker('spa');
+  let best='',bestScore=-1,bestConfidence=-1;
+  const enhanced=document.createElement('canvas');enhanced.width=image.width;enhanced.height=image.height;
+  const ctx=enhanced.getContext('2d',{willReadFrequently:true});
+  if(ctx){ctx.filter='grayscale(1) contrast(1.65)';ctx.drawImage(image,0,0);ctx.filter='none';}
+  try{
+   for(const [source,mode] of [[image,t.PSM.AUTO],[enhanced,t.PSM.SPARSE_TEXT],[enhanced,t.PSM.SINGLE_BLOCK]] as const){
+    if(source===enhanced&&!ctx)continue;
+    await worker.setParameters({tessedit_pageseg_mode:mode,preserve_interword_spaces:'1',user_defined_dpi:'300'});
+    const {data}=await worker.recognize(source);const s=score(data.text);
+    if(s>bestScore||(s===bestScore&&data.confidence>bestConfidence)){best=data.text;bestScore=s;bestConfidence=data.confidence;}
+    if(s===3&&data.confidence>=80)break;
+   }
+   return best;
+  }finally{enhanced.width=0;enhanced.height=0;}
  }
+
  try{
   if(file.type==='application/pdf'||/\.pdf$/i.test(file.name)){
    const pdfjs=await import('pdfjs-dist/legacy/build/pdf.mjs');
@@ -48,12 +60,12 @@ export async function readReceipt(file:File):Promise<string[]>{
     for(let i=1;i<=pdf.numPages;i++){const page=await pdf.getPage(i);const {items}=await page.getTextContent();const lines:{y:number;parts:{x:number;s:string}[]}[]=[];
      for(const item of items){if(!('str'in item))continue;const x=item.transform[4],y=item.transform[5];let row=lines.find(r=>Math.abs(r.y-y)<3);if(!row){row={y,parts:[]};lines.push(row)}row.parts.push({x,s:item.str});}
      let text=lines.sort((a,b)=>b.y-a.y).map(r=>r.parts.sort((a,b)=>a.x-b.x).map(p=>p.s).join(' ')).join('\n');
-     if(!parseNet(text)){const base=page.getViewport({scale:1});const viewport=page.getViewport({scale:Math.min(3,2400/Math.max(base.width,base.height))});const canvas=document.createElement('canvas');canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);const ctx=canvas.getContext('2d');if(!ctx)throw new Error('No se pudo renderizar la página');try{await page.render({canvasContext:ctx,viewport}).promise;const recognized=await ocr(canvas);if(recognized.trim())text=recognized;}finally{canvas.width=0;canvas.height=0}}
+     if(score(text)<3){const base=page.getViewport({scale:1});const viewport=page.getViewport({scale:Math.min(3,2400/Math.max(base.width,base.height))});const canvas=document.createElement('canvas');canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);const ctx=canvas.getContext('2d');if(!ctx)throw new Error('No se pudo renderizar la página');try{await page.render({canvasContext:ctx,viewport}).promise;const recognized=await ocr(canvas);if(score(recognized)>score(text))text=recognized;}finally{canvas.width=0;canvas.height=0}}
      pages.push(text);page.cleanup();
     }return pages;
    }finally{await task.destroy()}
   }
   if(!/^image\/(jpeg|png|webp)$/.test(file.type))throw new Error('Usá JPG, PNG, WebP o PDF.');
-  const image=await createImageBitmap(file);const canvas=document.createElement('canvas');try{const scale=Math.min(1,2400/Math.max(image.width,image.height));canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));const ctx=canvas.getContext('2d');if(!ctx)throw new Error('No se pudo abrir la imagen');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);return [await ocr(canvas)];}finally{image.close();canvas.width=0;canvas.height=0}
+  const image=await createImageBitmap(file);const canvas=document.createElement('canvas');try{const scale=Math.min(3,3000/Math.max(image.width,image.height));canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));const ctx=canvas.getContext('2d');if(!ctx)throw new Error('No se pudo abrir la imagen');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);return [await ocr(canvas)];}finally{image.close();canvas.width=0;canvas.height=0}
  }finally{if(worker)await worker.terminate()}
 }

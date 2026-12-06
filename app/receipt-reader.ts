@@ -1,4 +1,4 @@
-import {parseIdentity} from './receipt-identity';
+import {parseIdentity,validCuil} from './receipt-identity';
 export function parseNet(text:string):string {
  const lines=text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().split('\n').map(s=>s.trim()).filter(Boolean);
  const label=/(?:\b(?:total\s+net[oa]|net[oa]\s+(?:a\s+)?(?:pagar|cobrar|percibir)|liquido\s+(?:a\s+)?(?:pagar|cobrar|percibir)|importe\s+net[oa]|sueldo\s+neto|neto\s+liquidado|(?:total|monto|importe)\s+(?:neto\s+)?a\s+cobrar|total\s+a\s+percibir)\b|\bnet[oa]\b)/;
@@ -58,15 +58,17 @@ export async function readReceipt(file:File):Promise<string[]>{
      if(bottom-top<h*.25){top=0;bottom=h;}
      const crop=document.createElement('canvas');const cx=crop.getContext('2d');
      if(cx){
-      const dh=bottom-top;
+      const dh=bottom-top;const candidates=new Set<string>();
       try{
-       for(const [left,upper,right,lower] of [[.60,.07,1,.21],[.48,0,1,.30]]){
+       for(const [left,upper,right,lower] of [[.75,.105,.94,.135],[.72,.105,.98,.14],[.60,.07,1,.21],[.48,0,1,.30]]){
         const sw=Math.round(w*(right-left)),sh=Math.round(dh*(lower-upper));if(sw<1||sh<1)continue;
         crop.width=1800;crop.height=Math.max(1,Math.round(sh*1800/sw));cx.filter='grayscale(1) contrast(1.5)';cx.drawImage(image,w*left,top+dh*upper,sw,sh,0,0,crop.width,crop.height);
         await worker.setParameters({tessedit_pageseg_mode:t.PSM.SPARSE_TEXT,preserve_interword_spaces:'1',user_defined_dpi:'300'});
         const {data}=await worker.recognize(crop);
         const id=parseIdentity(data.text);
-        if(id.cuil){const combined=best+'\nCUIL: '+id.cuil;if(parseIdentity(combined).cuil){best=combined;if(id.dni)break;}}
+        if(id.cuil&&validCuil(id.cuil))candidates.add(id.cuil);
+        if(left>=.72&&upper===.105){await worker.setParameters({tessedit_pageseg_mode:t.PSM.SINGLE_LINE,tessedit_char_whitelist:'0123456789',user_defined_dpi:'300'});try{const digits=(await worker.recognize(crop)).data.text.replace(/\D/g,'');if(validCuil(digits))candidates.add(digits);}finally{await worker.setParameters({tessedit_char_whitelist:''});}}
+        if(candidates.size===1){const candidate=[...candidates][0];const combined=best+'\nCUIL: '+candidate;if(parseIdentity(combined).dni){best=combined;break;}}
        }
       }finally{crop.width=0;crop.height=0;}
      }

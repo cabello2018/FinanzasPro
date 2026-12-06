@@ -1,16 +1,43 @@
 'use client';
-import {useState,useRef} from 'react';
-type TokenResponse={access_token?:string;error?:string};
+import {useState,useRef,useEffect} from 'react';
+import {validate,mergeInitial,payload,type Snapshot} from './drive-data';
+type TokenResponse={access_token?:string;error?:string;expires_in?:number|string};
 type GoogleWindow=Window&{google?:{accounts:{oauth2:{initTokenClient:(config:{client_id:string;scope:string;callback:(r:TokenResponse)=>void;error_callback:()=>void})=>{requestAccessToken:(options:{prompt:string})=>void}}}}};
 const clientId='516373549449-1lf74b4or2f6or25gag9rl0g3389o3te.apps.googleusercontent.com';
-export default function DriveConnect(){
- const [status,setStatus]=useState('Drive todavía no conectado');const [busy,setBusy]=useState(false);const token=useRef('');
+const base='https://www.googleapis.com/drive/v3/files',upload='https://www.googleapis.com/upload/drive/v3/files',filename='FinanzasPro-datos-v1.json';
+export default function DriveConnect({snapshot,apply}:{snapshot:Snapshot;apply:(v:Snapshot)=>void}){
+ const [status,setStatus]=useState('Drive todavía no conectado'),[busy,setBusy]=useState(false),[connected,setConnected]=useState(false);
+ const token=useRef(''),expiry=useRef(0),lock=useRef(false),last=useRef<Snapshot|null>(null),file=useRef(''),latest=useRef(snapshot),applyRef=useRef(apply),blocked=useRef(false);
+ latest.current=snapshot;applyRef.current=apply;
+ async function request(url:string,init:RequestInit={}){const res=await fetch(url,{...init,headers:{...init.headers,Authorization:'Bearer '+token.current}});if(res.status===401){token.current='';setConnected(false);throw Error('Sesión de Google vencida. Volvé a conectar.')}if(!res.ok)throw Error('Drive respondió '+res.status);return res;}
+ async function sync(initial=false){
+ if(lock.current||!token.current||blocked.current)return;
+ if(Date.now()>=expiry.current){token.current='';setConnected(false);setStatus('Autorización vencida. Volvé a conectar; tus datos locales siguen disponibles.');return;}
+ lock.current=true;setBusy(true);
+ try{
+ const local=latest.current;if(!validate(local))throw Error('Datos locales inválidos. No se escribió en Drive.');
+ if(initial){const q=new URLSearchParams({q:"trashed = false and name = '"+filename+"'",fields:'nextPageToken,files(id,ownedByMe,shared)',pageSize:'100'});const list=await (await request(base+'?'+q)).json();if(list.nextPageToken||list.files.length>1)throw Error('Hay más de una copia en Drive. No se sobrescribió ninguna.');if(list.files.length){if(!list.files[0].ownedByMe||list.files[0].shared)throw Error('El archivo no es privado o no pertenece a esta cuenta.');file.current=list.files[0].id;}else{
+ if(!window.confirm('No hay una base de FinanzasPro en esta cuenta de Google. ¿Crear una copia privada con los datos de prueba de este dispositivo?'))throw Error('Creación cancelada.');
+ const boundary='fp_'+crypto.randomUUID();const body='--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify({name:filename,mimeType:'application/json'})+'\r\n--'+boundary+'\r\nContent-Type: application/json\r\n\r\n'+JSON.stringify(local)+'\r\n--'+boundary+'--';
+ const created=await (await request(upload+'?uploadType=multipart&fields=id',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+boundary},body})).json();file.current=created.id;last.current=local;setConnected(true);setStatus('Copia privada creada en Drive · datos de prueba');return;}}
+ const id=encodeURIComponent(file.current);const metadata=await (await request(base+'/'+id+'?fields=id,ownedByMe,shared,trashed')).json();if(!metadata.ownedByMe||metadata.shared||metadata.trashed)throw Error('La copia de Drive dejó de ser privada o disponible.');
+ const response=await request(base+'/'+id+'?alt=media');const etag=response.headers.get('ETag');const remote=await response.json();if(!validate(remote))throw Error('Formato de Drive inválido. No se sobrescribió nada.');
+ let next=local;
+ if(initial){next=mergeInitial(local,remote);}
+ else if(last.current){const changedLocal=payload(local)!==payload(last.current),changedRemote=payload(remote)!==payload(last.current);if(changedLocal&&changedRemote&&payload(local)!==payload(remote))throw Error('Cambios simultáneos en dos dispositivos. Guardado detenido para conservar ambas copias.');if(changedRemote&&!changedLocal)next={...remote,period:local.period};}
+ if(payload(latest.current)!==payload(local))throw Error('Cambios locales durante la sincronización. Volvé a conectar para comparar las copias.');
+ if(payload(next)!==payload(remote)){
+ if(!etag)throw Error('Drive no proporcionó control de versión. No se sobrescribió la copia.');
+ await request(upload+'/'+id+'?uploadType=media',{method:'PATCH',headers:{'Content-Type':'application/json','If-Match':etag},body:JSON.stringify(next)});
+ }
+ if(payload(next)!==payload(local))applyRef.current(next);
+ last.current=next;setConnected(true);setStatus('Sincronizado con Drive · '+new Date().toLocaleTimeString('es-AR'));
+ }catch(e){blocked.current=true;setConnected(false);setStatus(e instanceof Error?e.message:'Error de sincronización');}finally{lock.current=false;setBusy(false);}
+ }
  async function connect(){setBusy(true);setStatus('Abriendo autorización de Google…');try{
- const w=window as GoogleWindow;
- if(!w.google?.accounts?.oauth2){await new Promise<void>((resolve,reject)=>{const script=document.createElement('script');script.src='https://accounts.google.com/gsi/client';script.async=true;script.onload=()=>resolve();script.onerror=()=>reject(Error('No se pudo cargar Google'));document.head.appendChild(script)})}
- const oauth=w.google?.accounts?.oauth2;if(!oauth)throw Error('Google no disponible');
- const client=oauth.initTokenClient({client_id:clientId,scope:'https://www.googleapis.com/auth/drive.file',callback:async r=>{try{if(!r.access_token)throw Error(r.error||'Autorización rechazada');token.current=r.access_token;const response=await fetch('https://www.googleapis.com/drive/v3/files?fields=files(id),nextPageToken&pageSize=1',{headers:{Authorization:'Bearer '+token.current}});if(!response.ok)throw Error('Drive respondió '+response.status);setStatus('Autorización de Drive verificada. Sincronización de registros aún no habilitada.')}catch(e){setStatus(e instanceof Error?e.message:'Error de Drive')}finally{token.current='';setBusy(false)}},error_callback:()=>{setStatus('No se completó la autorización de Google');setBusy(false)}});
- client.requestAccessToken({prompt:'consent'});
+ const w=window as GoogleWindow;if(!w.google?.accounts?.oauth2)await new Promise<void>((resolve,reject)=>{const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.async=true;s.onload=()=>resolve();s.onerror=()=>reject(Error('No se pudo cargar Google'));document.head.appendChild(s)});
+ const oauth=w.google?.accounts?.oauth2;if(!oauth)throw Error('Google no disponible');const client=oauth.initTokenClient({client_id:clientId,scope:'https://www.googleapis.com/auth/drive.file',callback:r=>{if(!r.access_token){setStatus('Autorización rechazada');setBusy(false);return;}token.current=r.access_token;expiry.current=Date.now()+Math.max(0,Number(r.expires_in||3600)-60)*1000;blocked.current=false;last.current=null;file.current='';void sync(true);},error_callback:()=>{setStatus('No se completó la autorización');setBusy(false)}});client.requestAccessToken({prompt:'select_account'});
  }catch(e){setStatus(e instanceof Error?e.message:'Error de conexión');setBusy(false)}}
- return <article><h2>Google Drive</h2><p>Prueba de autorización. No copia, modifica ni elimina archivos ni registros.</p><button disabled={busy} onClick={()=>void connect()}>{busy?'Conectando…':'Autorizar Google Drive'}</button><p role="status">{status}</p></article>
+ useEffect(()=>{if(!connected)return;const timer=window.setInterval(()=>void sync(),15000);return()=>window.clearInterval(timer)},[connected]);
+ return <article><h2>Google Drive</h2><p>Sincronización de prueba mientras la sesión de Google está activa. No guarda los PDF originales. Utilizá solo datos ficticios.</p><button disabled={busy} onClick={()=>void (connected?sync():connect())}>{busy?'Sincronizando…':connected?'Sincronizar ahora':'Conectar Google Drive'}</button><p role="status">{status}</p></article>
 }

@@ -46,7 +46,7 @@ export async function readReceipt(file:File):Promise<string[]>{
     if(s>bestScore||(s===bestScore&&data.confidence>bestConfidence)){best=data.text;bestScore=s;bestConfidence=data.confidence;}
     if(s===3&&data.confidence>=80)break;
    }
-   if(!parseIdentity(best).dni){
+   if(!parseIdentity(best).cuil&&!parseIdentity(best).dni){
     // Locate white document on a phone screenshot and focus OCR on its upper-right header.
     const original=image.getContext('2d',{willReadFrequently:true});
     if(original){
@@ -66,7 +66,7 @@ export async function readReceipt(file:File):Promise<string[]>{
         await worker.setParameters({tessedit_pageseg_mode:t.PSM.SPARSE_TEXT,preserve_interword_spaces:'1',user_defined_dpi:'300'});
         const {data}=await worker.recognize(crop);
         const id=parseIdentity(data.text);
-        if(id.dni){const combined=best+'\nDNI: '+id.dni;if(parseIdentity(combined).dni){best=combined;break;}}
+        if(id.cuil){const combined=best+'\nCUIL: '+id.cuil;if(parseIdentity(combined).cuil){best=combined;if(id.dni)break;}}
        }
       }finally{crop.width=0;crop.height=0;}
      }

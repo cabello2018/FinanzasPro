@@ -46,6 +46,32 @@ export async function readReceipt(file:File):Promise<string[]>{
     if(s>bestScore||(s===bestScore&&data.confidence>bestConfidence)){best=data.text;bestScore=s;bestConfidence=data.confidence;}
     if(s===3&&data.confidence>=80)break;
    }
+   if(!parseIdentity(best).dni){
+    // Locate white document on a phone screenshot and focus OCR on its upper-right header.
+    const original=image.getContext('2d',{willReadFrequently:true});
+    if(original){
+     const w=image.width,h=image.height,pixels=original.getImageData(0,0,w,h).data;
+     let top=0,bottom=h;
+     const white=(y:number)=>{let count=0;for(let x=0;x<w;x+=Math.max(1,Math.floor(w/50))){const k=(y*w+x)*4;if(pixels[k]>225&&pixels[k+1]>225&&pixels[k+2]>225)count++;}return count>35;};
+     for(let y=0;y<h;y+=Math.max(1,Math.floor(h/500))){if(white(y)){top=y;break;}}
+     for(let y=h-1;y>top;y-=Math.max(1,Math.floor(h/500))){if(white(y)){bottom=y+1;break;}}
+     if(bottom-top<h*.25){top=0;bottom=h;}
+     const crop=document.createElement('canvas');const cx=crop.getContext('2d');
+     if(cx){
+      const dh=bottom-top;
+      try{
+       for(const [left,upper,right,lower] of [[.60,.07,1,.21],[.48,0,1,.30]]){
+        const sw=Math.round(w*(right-left)),sh=Math.round(dh*(lower-upper));if(sw<1||sh<1)continue;
+        crop.width=1800;crop.height=Math.max(1,Math.round(sh*1800/sw));cx.filter='grayscale(1) contrast(1.5)';cx.drawImage(image,w*left,top+dh*upper,sw,sh,0,0,crop.width,crop.height);
+        await worker.setParameters({tessedit_pageseg_mode:t.PSM.SPARSE_TEXT,preserve_interword_spaces:'1',user_defined_dpi:'300'});
+        const {data}=await worker.recognize(crop);
+        const id=parseIdentity(data.text);
+        if(id.dni){const combined=best+'\nDNI: '+id.dni;if(parseIdentity(combined).dni){best=combined;break;}}
+       }
+      }finally{crop.width=0;crop.height=0;}
+     }
+    }
+   }
    return best;
   }finally{enhanced.width=0;enhanced.height=0;}
  }

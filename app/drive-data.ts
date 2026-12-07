@@ -8,9 +8,22 @@ export function validate(v:unknown):v is Snapshot {
 }
 const norm=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
-export function mergeInitial(local:Snapshot,remote:Snapshot):Snapshot {
+export class PayrollConflict extends Error {}
+export function mergeInitial(local:Snapshot,remote:Snapshot,keepLocalPayroll=false):Snapshot {
  const rows=[...remote.rows],entries=[...remote.entries];
- for(const r of local.rows){const found=rows.find(x=>x.id===r.id||(x.period===r.period&&((!!r.dni&&r.dni===x.dni)||norm(x.employee)===norm(r.employee))));if(found){if(!same({...found,id:''},{...r,id:''}))throw Error('Liquidaciones distintas para la misma persona y mes. No se sobrescribió nada.');}else rows.push(r);}
+ for(const row of local.rows){
+  const matches=rows.map((candidate,index)=>({candidate,index})).filter(({candidate})=>
+   candidate.id===row.id||(candidate.period===row.period&&(
+    (!!row.dni&&row.dni===candidate.dni)||norm(candidate.employee)===norm(row.employee)
+   )));
+  if(matches.length>1)throw Error('Hay liquidaciones duplicadas. Revisá las copias antes de sincronizar.');
+  const match=matches[0];
+  if(!match){rows.push(row);continue;}
+  if(!same({...match.candidate,id:''},{...row,id:''})){
+   if(!keepLocalPayroll)throw new PayrollConflict('Hay liquidaciones distintas en esta computadora y Drive.');
+   rows[match.index]=row;
+  }
+ }
  for(const e of local.entries){const found=entries.find(x=>e.id&&x.id===e.id);if(found){if(!same(found,e))throw Error('Movimiento modificado en ambos dispositivos. No se sobrescribió nada.');}else if(!e.id&&entries.some(x=>same(x,e))){continue;}else entries.push(e);}
  const rates={...remote.rates},identities={...remote.identities};
  for(const [k,v] of Object.entries(local.rates)){if(Object.hasOwn(rates,k)&&rates[k]!==v)throw Error('Porcentajes diferentes para el mismo mes. No se sobrescribió nada.');rates[k]=v;}

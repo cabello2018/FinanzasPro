@@ -23,3 +23,5 @@
 2026-12-07: Simplificación: cinco áreas de navegación, liquidaciones y dinero Nico concentrados en panel, gastos e ingresos en Movimientos, lector documental en una sola pantalla, indicador de recibos faltantes en Personal; se eliminan selector mensual repetido y paginación de una página. Se conserva esquema de datos y fórmulas. Carga masiva de hasta 50 archivos ya existía, con confirmación por recibo. Pendiente validar despliegue y sincronización real con datos ficticios.
 
 2026-12-07: Agregada resolución explícita de diferencias de liquidaciones al conectar Drive. Compara las copias antes de escribir, descarga un respaldo de Drive y conserva los registros ajenos al conflicto. Pruebas sintéticas de reemplazo y duplicados, compilación y TypeScript aprobados. Falta verificar autorización y escritura en una cuenta de Drive.
+
+2026-12-07: Drive queda como único almacenamiento de datos nuevos. La versión anterior del navegador se lee para migrar y se retira solo después de verificar la copia en Drive. El respaldo del conflicto se crea en Drive.

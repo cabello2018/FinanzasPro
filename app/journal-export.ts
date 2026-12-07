@@ -22,7 +22,8 @@ function writeCell(document:Document,address:string,value:string|number){
  }
 }
 
-export async function downloadJournal(snapshot:Snapshot){
+export const journalMime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+export async function buildJournal(snapshot:Snapshot){
  if(snapshot.rows.length>200||snapshot.entries.length>200)throw Error('El Excel admite hasta 200 recibos y 200 movimientos.');
  const response=await fetch('/journal-template.xlsx');
  if(!response.ok)throw Error('No se pudo abrir la plantilla de Excel.');
@@ -53,7 +54,11 @@ export async function downloadJournal(snapshot:Snapshot){
   calc.setAttribute('calcMode','auto');
   calc.setAttribute('fullCalcOnLoad','1');
  });
- const url=URL.createObjectURL(new Blob([new Uint8Array(zipSync(files))],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+ return new Blob([new Uint8Array(zipSync(files))],{type:journalMime});
+}
+
+export async function downloadJournal(snapshot:Snapshot){
+ const url=URL.createObjectURL(await buildJournal(snapshot));
  const link=document.createElement('a');
  link.href=url;
  link.download='FinanzasPro_Journal.xlsx';

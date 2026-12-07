@@ -22,7 +22,7 @@ export default function DriveConnect({snapshot,apply,onSaved}:{snapshot:Snapshot
  if(!window.confirm('No hay una base de FinanzasPro en esta cuenta de Google. ¿Crear una copia privada con los recibos y movimientos que ves en la app?'))throw Error('Creación cancelada.');
  const boundary='fp_'+crypto.randomUUID();const body='--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify({name:filename,mimeType:'application/json'})+'\r\n--'+boundary+'\r\nContent-Type: application/json\r\n\r\n'+JSON.stringify(local)+'\r\n--'+boundary+'--';
  const created=await (await request(upload+'?uploadType=multipart&fields=id',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+boundary},body})).json();file.current=created.id;const stored=await (await request(base+'/'+encodeURIComponent(created.id)+'?alt=media')).json();if(!validate(stored)||payload(stored)!==payload(local))throw Error('No se pudo verificar la copia en Drive.');last.current=local;onSaved(local);setConnected(true);setStatus('Copia privada guardada en Drive');return;}}
- const id=encodeURIComponent(file.current);const metadata=await (await request(base+'/'+id+'?fields=id,ownedByMe,shared,trashed')).json();if(!metadata.ownedByMe||metadata.shared||metadata.trashed)throw Error('La copia de Drive dejó de ser privada o disponible.');
+ const id=encodeURIComponent(file.current);const readMetadata=async()=>await (await request(base+'/'+id+'?fields=id,ownedByMe,shared,trashed,version')).json();const metadata=await readMetadata();if(!metadata.ownedByMe||metadata.shared||metadata.trashed)throw Error('La copia de Drive dejó de ser privada o disponible.');
  const response=await request(base+'/'+id+'?alt=media');const etag=response.headers.get('ETag');const remote=await response.json();if(!validate(remote))throw Error('Formato de Drive inválido. No se sobrescribió nada.');
  let next=local;
  if(initial){
@@ -36,16 +36,24 @@ export default function DriveConnect({snapshot,apply,onSaved}:{snapshot:Snapshot
  else if(last.current){const changedLocal=payload(local)!==payload(last.current),changedRemote=payload(remote)!==payload(last.current);if(changedLocal&&changedRemote&&payload(local)!==payload(remote))throw Error('Cambios simultáneos en dos dispositivos. Guardado detenido para conservar ambas copias.');if(changedRemote&&!changedLocal)next={...remote,period:local.period};}
  if(payload(latest.current)!==payload(local))throw Error('Cambios locales durante la sincronización. Volvé a conectar para comparar las copias.');
  if(payload(next)!==payload(remote)){
- if(!etag)throw Error('Drive no proporcionó control de versión. No se sobrescribió la copia.');
- if(resolution){
+ if(!etag&&typeof metadata.version!=='string')throw Error('Drive no devolvió la versión del archivo.');
+ if(resolution||!etag){
   const stamp=new Date().toISOString();
   await request(base+'/'+id+'/copy?fields=id', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'FinanzasPro-respaldo-'+stamp+'.json',parents:['root']})});
  }
- await request(upload+'/'+id+'?uploadType=media',{method:'PATCH',headers:{'Content-Type':'application/json','If-Match':etag},body:JSON.stringify(next)});
+ const checked=await readMetadata();
+ if(checked.version!==metadata.version||!checked.ownedByMe||checked.shared||checked.trashed)throw Error('La copia de Drive cambió. Volvé a conectar.');
+ if(payload(latest.current)!==payload(local))throw Error('Los datos de esta pestaña cambiaron. Volvé a conectar.');
+ const headers:Record<string,string>={'Content-Type':'application/json'};
+ if(etag)headers['If-Match']=etag;
+ await request(upload+'/'+id+'?uploadType=media',{method:'PATCH',headers,body:JSON.stringify(next)});
  const stored=await (await request(base+'/'+id+'?alt=media')).json();
  if(!validate(stored)||payload(stored)!==payload(next))throw Error('No se pudo verificar la copia en Drive.');
  }
- if(payload(next)!==payload(local))applyRef.current(next);
+ if(payload(next)!==payload(local)){
+  if(payload(latest.current)!==payload(local))throw Error('Hay cambios pendientes en esta pestaña. Volvé a conectar.');
+  applyRef.current(next);
+ }
  setConflict(null);last.current=next;onSaved(next);setConnected(true);setStatus('Sincronizado con Drive · '+new Date().toLocaleTimeString('es-AR'));
  }catch(e){blocked.current=true;setConnected(false);setStatus(e instanceof Error?e.message:'Error de sincronización');}finally{lock.current=false;setBusy(false);}
  }

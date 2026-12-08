@@ -30,4 +30,5 @@ export function mergeInitial(local:Snapshot,remote:Snapshot,keepLocalPayroll=fal
  for(const [k,v] of Object.entries(local.identities)){if(Object.hasOwn(identities,k)&&identities[k]&&v&&identities[k]!==v)throw Error('Identidades diferentes. No se sobrescribió nada.');if(v)identities[k]=v;}
  return {version:1,rows,entries,people:[...new Set([...remote.people,...local.people])],rates,identities,period:local.period};
 }
-export function payload(s:Snapshot){return JSON.stringify({...s,period:'2026-12'});}
+// Representación para comparar copias. El mes que se está mirando no cuenta como cambio de datos.
+export function payload(s:Snapshot){return JSON.stringify({...s,period:undefined});}

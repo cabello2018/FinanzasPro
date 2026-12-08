@@ -2,7 +2,19 @@
 import {useState} from 'react';
 type Row={id:string;employee:string;dni?:string;cuil?:string;period:string;net:number;fixed:number;rate?:number};
 const money=(n:number)=>new Intl.NumberFormat('es-AR',{style:'currency',currency:'ARS'}).format(n/100);
-export function units(s:string){s=s.trim().replace(",",".");if(!/^\d{1,12}(\.\d{1,2})?$/.test(s))return null;const [a,b='']=s.split('.');return Number(a)*100+Number(b.padEnd(2,'0'))}
+// Convierte un importe escrito a centavos enteros. Acepta formato argentino y el de los campos numéricos:
+// 150000 · 150.000 · 1.500,50 · 1500,5 · 1500.50 · $ 150.000. Devuelve null si es ambiguo o inválido.
+export function units(s:string){
+ s=s.trim().replace(/^\$\s*/,'').replace(/\s/g,'');
+ let whole:string,cents='';
+ if(/^\d{1,3}(\.\d{3})+,\d{1,2}$/.test(s)||/^\d+,\d{1,2}$/.test(s)){[whole,cents]=s.split(',');whole=whole.replace(/\./g,'');}
+ else if(/^\d{1,3}(\.\d{3})+$/.test(s))whole=s.replace(/\./g,'');
+ else if(/^\d+(\.\d{1,2})?$/.test(s))[whole,cents='']=s.split('.');
+ else return null;
+ whole=whole.replace(/^0+(?=\d)/,'');
+ if(whole.length>12)return null;
+ return Number(whole)*100+Number(cents.padEnd(2,'0'));
+}
 export default function Payroll({percentageOnly,people,rows,setRows,rates,setRates,period,setPeriod,compact=false,onAdd}:{percentageOnly:boolean;compact?:boolean;onAdd?:()=>void;period:string;setPeriod:(v:string)=>void;people:string[];rows:Row[];setRows:React.Dispatch<React.SetStateAction<Row[]>>;rates:Record<string,number>;setRates:React.Dispatch<React.SetStateAction<Record<string,number>>>}){
  const [employee,setEmployee]=useState(''),[net,setNet]=useState(''),[fixed,setFixed]=useState('0'),[search,setSearch]=useState(''),[error,setError]=useState(''),[page,setPage]=useState(0);
  const rate=rates[period]??3000;const monthly=rows.filter(r=>r.period===period);

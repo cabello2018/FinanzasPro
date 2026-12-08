@@ -22,9 +22,13 @@ function writeCell(document:Document,address:string,value:string|number){
  }
 }
 
+export const journalName=(period:string)=>'FinanzasPro_Journal_'+period+'.xlsx';
 export const journalMime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 export async function buildJournal(snapshot:Snapshot){
- if(snapshot.rows.length>200||snapshot.entries.length>200)throw Error('El Excel admite hasta 200 recibos y 200 movimientos.');
+ // Un Excel por mes: solo los recibos y movimientos del período elegido en la app.
+ const rows=snapshot.rows.filter(row=>row.period===snapshot.period);
+ const entries=snapshot.entries.filter(entry=>(entry.period||snapshot.period)===snapshot.period);
+ if(rows.length>200||entries.length>200)throw Error('El Excel admite hasta 200 recibos y 200 movimientos por mes.');
  const response=await fetch('/journal-template.xlsx');
  if(!response.ok)throw Error('No se pudo abrir la plantilla de Excel.');
  const files=unzipSync(new Uint8Array(await response.arrayBuffer()));
@@ -36,14 +40,14 @@ export async function buildJournal(snapshot:Snapshot){
  };
  edit('xl/worksheets/sheet1.xml',document=>writeCell(document,'C5',snapshot.period));
  edit('xl/worksheets/sheet2.xml',document=>{
-  snapshot.rows.forEach((row,index)=>{
+  rows.forEach((row,index)=>{
    const values=[row.period,row.employee,row.cuil||row.dni||snapshot.identities[row.employee]||'',row.net/100,(row.rate??snapshot.rates[row.period]??3000)/10000,row.fixed/100];
    values.forEach((value,column)=>writeCell(document,'BCDEFG'[column]+(index+8),value));
    writeCell(document,'K'+(index+8),row.id);
   });
  });
  edit('xl/worksheets/sheet3.xml',document=>{
-  snapshot.entries.forEach((entry,index)=>{
+  entries.forEach((entry,index)=>{
    const values=[entry.period||snapshot.period,entry.kind,entry.name,entry.amount/100];
    values.forEach((value,column)=>writeCell(document,'BCDE'[column]+(index+8),value));
   });
@@ -61,7 +65,7 @@ export async function downloadJournal(snapshot:Snapshot){
  const url=URL.createObjectURL(await buildJournal(snapshot));
  const link=document.createElement('a');
  link.href=url;
- link.download='FinanzasPro_Journal.xlsx';
+ link.download=journalName(snapshot.period);
  link.click();
  window.setTimeout(()=>URL.revokeObjectURL(url),1000);
 }

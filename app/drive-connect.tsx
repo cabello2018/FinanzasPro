@@ -99,17 +99,18 @@ export default function DriveConnect({snapshot,apply,onSaved,ref}:{snapshot:Snap
   try{
    if(!token.current||Date.now()>=expiry.current)throw Error('Conectá Drive para abrir el Excel.');
    if(blocked.current||!last.current||payload(latest.current)!==payload(last.current))throw Error('Esperá a que el panel indique Guardado en Google Drive.');
-   const {buildJournal,journalMime}=await import('./journal-export');
+   const {buildJournal,journalMime,journalName}=await import('./journal-export');
    const data=await buildJournal(latest.current);
-   const name='FinanzasPro_Journal.xlsx';
+   const month=latest.current.period;
+   const name=journalName(month);
    const fields='id,ownedByMe,shared,mimeType,webViewLink';
-   const query=new URLSearchParams({q:"trashed = false and appProperties has { key='finanzasproJournal' and value='1' }",fields:'nextPageToken,files('+fields+')',pageSize:'100'});
+   const query=new URLSearchParams({q:"trashed = false and appProperties has { key='finanzasproJournal' and value='"+month+"' }",fields:'nextPageToken,files('+fields+')',pageSize:'100'});
    const list=await (await request(base+'?'+query)).json();
-   if(list.nextPageToken||list.files.length>1)throw Error('Hay más de un Excel con el mismo nombre en Drive.');
+   if(list.nextPageToken||list.files.length>1)throw Error('Hay más de un Excel de este mes en Drive.');
    const existing=list.files[0];
    if(existing&&(!existing.ownedByMe||existing.shared||existing.mimeType!==journalMime))throw Error('El Excel existente no es privado o tiene otro formato.');
    const boundary='fp_'+crypto.randomUUID();
-   const body=new Blob(['--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n',JSON.stringify(existing?{name}:{name,mimeType:journalMime,parents:['root'],appProperties:{finanzasproJournal:'1'}}),'\r\n--'+boundary+'\r\nContent-Type: '+journalMime+'\r\n\r\n',data,'\r\n--'+boundary+'--\r\n']);
+   const body=new Blob(['--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n',JSON.stringify(existing?{name}:{name,mimeType:journalMime,parents:['root'],appProperties:{finanzasproJournal:month}}),'\r\n--'+boundary+'\r\nContent-Type: '+journalMime+'\r\n\r\n',data,'\r\n--'+boundary+'--\r\n']);
    const result=await (await request(upload+(existing?'/'+encodeURIComponent(existing.id):'')+'?uploadType=multipart&fields='+fields,{method:existing?'PATCH':'POST',headers:{'Content-Type':'multipart/related; boundary='+boundary},body})).json();
    if(!result.ownedByMe||result.shared||typeof result.id!=='string')throw Error('No se pudo verificar el acceso privado al Excel.');
    popup.location.replace('https://drive.google.com/open?id='+encodeURIComponent(result.id));

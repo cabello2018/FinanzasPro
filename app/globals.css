@@ -32,3 +32,11 @@ section{padding:24px clamp(16px,2vw,32px)}header{margin-bottom:14px}header h1{fo
 .row-dni{display:block;font-size:.75rem;opacity:.7;margin-top:2px}
 .row-dni.missing{color:var(--warn);opacity:1}
 .row-delete{background:transparent;color:var(--bad);border:1px solid var(--line);font-size:.8rem;padding:6px 10px;width:auto}
+.pending-title td{font-size:.8rem;font-weight:600;color:var(--warn);padding-top:18px}
+.pending-row td{background:color-mix(in srgb,var(--warn) 5%,transparent)}
+.pending-actions{display:flex;gap:6px;flex-wrap:wrap}
+.pending-actions button{width:auto;margin:0;padding:8px 12px;font-size:.8rem}
+.row-upload{background:transparent!important;border:1px solid var(--line)!important;color:var(--ink)!important}
+.pending-msg{display:block;font-size:.75rem;margin-top:4px;opacity:.85;max-width:260px}
+.pending-msg.error{color:var(--warn);opacity:1}
+

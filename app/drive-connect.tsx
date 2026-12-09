@@ -78,7 +78,7 @@ export default function DriveConnect({snapshot,apply,onSaved,ref}:{snapshot:Snap
  }
  function keepLocalPayroll(){
  if(!conflict||busy)return;
- if(!window.confirm('¿Migrar a Drive los recibos de esta computadora? La copia anterior se respaldará en Drive.'))return;
+ if(!window.confirm('¿Guardar en Drive lo que ves en pantalla? Lo que había antes en Drive se guarda como copia de respaldo (FinanzasPro-respaldo-…json), no se pierde.'))return;
  blocked.current=false;
  void sync(true,conflict);
  }
@@ -130,5 +130,5 @@ export default function DriveConnect({snapshot,apply,onSaved,ref}:{snapshot:Snap
  const currentPayload=payload(snapshot);
  useEffect(()=>{if(!connected||!last.current||currentPayload===payload(last.current))return;const timer=window.setTimeout(()=>void sync(),500);return()=>window.clearTimeout(timer)},[connected,currentPayload]);
  useEffect(()=>{if(!connected)return;const timer=window.setInterval(()=>void sync(!last.current),15000);return()=>window.clearInterval(timer)},[connected]);
- return <article className="drive-compact"><svg className="drive-logo" viewBox="0 0 48 48" aria-hidden="true"><path fill="#0F9D58" d="M17 4h14L14 33H0z"/><path fill="#F4B400" d="M31 4 48 33H34L17 4z"/><path fill="#4285F4" d="M0 33h48l-7 12H7z"/><path fill="#EA4335" d="M34 33h14l-7 12z"/></svg><div className="drive-copy"><h2>Sincronización Google Drive</h2><span className={'drive-state '+(connected?'online':'offline')}><i/>{busy?'Conectando…':connected?(blocked.current?'Sincronización pausada':'Conectado'):'No conectado'}</span><p role="status">{status}</p>{conflict&&<button disabled={busy} onClick={keepLocalPayroll}>Migrar recibos a Drive</button>}</div><button disabled={busy} onClick={()=>void (connected?(blocked.current?(blocked.current=false,sync(!last.current)):sync(!last.current)):connect())}>{busy?'Sincronizando…':connected?'↻ Sincronizar ahora':'Conectar Drive'}</button></article>
+ return <article className="drive-compact"><svg className="drive-logo" viewBox="0 0 48 48" aria-hidden="true"><path fill="#0F9D58" d="M17 4h14L14 33H0z"/><path fill="#F4B400" d="M31 4 48 33H34L17 4z"/><path fill="#4285F4" d="M0 33h48l-7 12H7z"/><path fill="#EA4335" d="M34 33h14l-7 12z"/></svg><div className="drive-copy"><h2>Sincronización Google Drive</h2><span className={'drive-state '+(connected?'online':'offline')}><i/>{busy?'Conectando…':connected?(blocked.current?'Sincronización pausada':'Conectado'):'No conectado'}</span><p role="status">{status}</p>{conflict&&<><p>Revisá que los datos de la pantalla sean los correctos y guardalos. La versión anterior de Drive queda como respaldo.</p><button disabled={busy} onClick={keepLocalPayroll}>Guardar en Drive lo que ves en pantalla</button></>}</div><button disabled={busy} onClick={()=>void (connected?(blocked.current?(blocked.current=false,sync(!last.current)):sync(!last.current)):connect())}>{busy?'Sincronizando…':connected?'↻ Sincronizar ahora':'Conectar Drive'}</button></article>
 }

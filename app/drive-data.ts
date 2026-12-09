@@ -9,6 +9,7 @@ export function validate(v:unknown):v is Snapshot {
 const norm=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
 export class PayrollConflict extends Error {}
+// keepLocalPayroll=true: la persona eligió conservar lo que ve en pantalla; ante diferencias gana la copia local.
 export function mergeInitial(local:Snapshot,remote:Snapshot,keepLocalPayroll=false):Snapshot {
  const rows=[...remote.rows],entries=[...remote.entries];
  for(const row of local.rows){
@@ -20,14 +21,14 @@ export function mergeInitial(local:Snapshot,remote:Snapshot,keepLocalPayroll=fal
   const match=matches[0];
   if(!match){rows.push(row);continue;}
   if(!same({...match.candidate,id:''},{...row,id:''})){
-   if(!keepLocalPayroll)throw new PayrollConflict('Hay liquidaciones distintas en esta computadora y Drive.');
+   if(!keepLocalPayroll)throw new PayrollConflict('Lo que ves en pantalla es distinto de lo guardado en Drive.');
    rows[match.index]=row;
   }
  }
- for(const e of local.entries){const found=entries.find(x=>e.id&&x.id===e.id);if(found){if(!same(found,e))throw Error('Movimiento modificado en ambos dispositivos. No se sobrescribió nada.');}else if(!e.id&&entries.some(x=>same(x,e))){continue;}else entries.push(e);}
+ for(const e of local.entries){const index=entries.findIndex(x=>!!e.id&&x.id===e.id);const found=index<0?undefined:entries[index];if(found){if(!same(found,e)){if(!keepLocalPayroll)throw new PayrollConflict('Un movimiento es distinto en pantalla y en Drive.');entries[index]=e;}}else if(!e.id&&entries.some(x=>same(x,e))){continue;}else entries.push(e);}
  const rates={...remote.rates},identities={...remote.identities};
- for(const [k,v] of Object.entries(local.rates)){if(Object.hasOwn(rates,k)&&rates[k]!==v)throw Error('Porcentajes diferentes para el mismo mes. No se sobrescribió nada.');rates[k]=v;}
- for(const [k,v] of Object.entries(local.identities)){if(Object.hasOwn(identities,k)&&identities[k]&&v&&identities[k]!==v)throw Error('Identidades diferentes. No se sobrescribió nada.');if(v)identities[k]=v;}
+ for(const [k,v] of Object.entries(local.rates)){if(Object.hasOwn(rates,k)&&rates[k]!==v&&!keepLocalPayroll)throw new PayrollConflict('El porcentaje de un mes es distinto en pantalla y en Drive.');rates[k]=v;}
+ for(const [k,v] of Object.entries(local.identities)){if(Object.hasOwn(identities,k)&&identities[k]&&v&&identities[k]!==v&&!keepLocalPayroll)throw new PayrollConflict('Un DNI es distinto en pantalla y en Drive.');if(v)identities[k]=v;}
  return {version:1,rows,entries,people:[...new Set([...remote.people,...local.people])],rates,identities,period:local.period};
 }
 // Representación para comparar copias. El mes que se está mirando no cuenta como cambio de datos.

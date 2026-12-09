@@ -56,16 +56,19 @@ const STOP=new Set(['de','del','la','las','los','el','y','para','con','por','que
 
 // Busca qué personas cargadas se nombran en el texto. Tolera errores chicos del dictado ("albarrasin").
 export function findPeople(text:string,people:string[]):string[]{
- const words=norm(text).split(/[^a-z0-9ñ]+/).filter(w=>w.length>=3&&!STOP.has(w));
- const found:{p:string;at:number}[]=[];
+ const keep=(w:string)=>(w.length>=3||/^\d+$/.test(w))&&!STOP.has(w);
+ const words=norm(text).split(/[^a-z0-9ñ]+/).filter(keep);
+ const found:{p:string;at:number;hits:Set<string>}[]=[];
  for(const p of people){
-  const parts=norm(p).split(/[^a-z0-9ñ]+/).filter(w=>w.length>=3&&!STOP.has(w));
-  let at=-1;
-  words.forEach((w,i)=>{if(at<0&&parts.some(part=>part===w||(part.length>=5&&w.length>=4&&distance(part,w)<=(part.length>=8?2:1))))at=i;});
-  if(at>=0)found.push({p,at});
+  const parts=norm(p).split(/[^a-z0-9ñ]+/).filter(keep);
+  let at=-1;const hits=new Set<string>();
+  words.forEach((w,i)=>{const part=parts.find(part=>part===w||(/^\d+$/.test(w)&&/^\d+$/.test(part)&&Number(w)===Number(part))||(part.length>=5&&w.length>=4&&distance(part,w)<=(part.length>=8?2:1)));if(part){hits.add(part);if(at<0)at=i;}});
+  if(at>=0)found.push({p,at,hits});
  }
- // Si un nombre coincide con varias personas (dos "Juan"), solo vale si alguna coincide en más palabras.
- return found.sort((a,b)=>a.at-b.at).map(f=>f.p);
+ // Si las palabras que coinciden con una persona están todas incluidas en las de otra que coincide más
+ // ("prueba" contra "prueba 03", "Jorge" contra "Jorge Zurita"), se queda la más precisa.
+ const precise=found.filter(f=>!found.some(g=>g!==f&&g.hits.size>f.hits.size&&[...f.hits].every(h=>g.hits.has(h))));
+ return precise.sort((a,b)=>a.at-b.at).map(f=>f.p);
 }
 
 const addMonths=(period:string,delta:number)=>{const [y,m]=period.split('-').map(Number);const d=new Date(y,m-1+delta,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');};

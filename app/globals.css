@@ -40,3 +40,37 @@ section{padding:24px clamp(16px,2vw,32px)}header{margin-bottom:14px}header h1{fo
 .pending-msg{display:block;font-size:.75rem;margin-top:4px;opacity:.85;max-width:260px}
 .pending-msg.error{color:var(--warn);opacity:1}
 
+/* Micrófono maestro: mismo botón que Family Finance. */
+.home-mic-dock{position:fixed;z-index:40;bottom:calc(86px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:grid;justify-items:center;gap:9px;width:max-content;max-width:calc(100% - 28px);pointer-events:none}
+.home-mic-dock .home-mic{position:relative;display:grid;place-items:center;width:62px;height:62px;min-height:62px;margin:0;padding:0;border-radius:50%;border:4px solid var(--bg);background:#e5484d;color:#fff;box-shadow:0 8px 24px rgba(229,72,77,.35);pointer-events:auto;touch-action:manipulation;cursor:pointer}
+.home-mic-dock .home-mic:hover{background:#d93d43}
+.home-mic-dock .home-mic:disabled{opacity:.85;cursor:progress}
+.home-mic svg{width:27px;height:27px;pointer-events:none}
+.home-mic[aria-pressed=true]{background:#d62c4b;box-shadow:0 0 0 5px #762b3e,0 0 0 6px #ff8295,0 7px 18px #0008}
+.home-mic[aria-pressed=true]::before,.home-mic[aria-pressed=true]::after{content:'';position:absolute;inset:-2px;border:2px solid #ff4b69;border-radius:inherit;pointer-events:none;animation:mic-recording 1.35s ease-out infinite}
+.home-mic[aria-pressed=true]::after{animation-delay:-.68s}
+@keyframes mic-recording{from{transform:scale(1);opacity:.9}to{transform:scale(1.4);opacity:0}}
+@media (prefers-reduced-motion:reduce){.home-mic[aria-pressed=true]::before,.home-mic[aria-pressed=true]::after{animation:none}}
+.home-mic-dock .home-voice-status{margin:0;padding:4px 10px;border:1px solid #663444;border-radius:999px;background:#231720;color:#ffe8ec;text-align:center;font-size:.75rem}
+.home-mic-dock .home-voice-status[data-phase=idle]{clip-path:inset(50%);position:absolute;width:1px;height:1px;overflow:hidden;padding:0}
+.voice-card{position:fixed;z-index:41;left:50%;transform:translateX(-50%);bottom:calc(170px + env(safe-area-inset-bottom));width:min(440px,calc(100% - 24px));max-height:60vh;overflow:auto;padding:16px 16px 12px;border-radius:18px;background:var(--card);color:var(--ink);border:1px solid var(--line);box-shadow:0 18px 48px rgba(0,0,0,.45)}
+.voice-close{position:absolute;top:6px;right:8px;width:32px;height:32px;margin:0;padding:0;display:grid;place-items:center;border-radius:50%;background:transparent!important;color:var(--mute)!important;font-size:20px;border:0}
+.voice-heard{margin:0 28px 8px 0;color:var(--mute);font-size:.8rem;font-style:italic}
+.voice-answer{margin:0 0 10px;font-size:1rem;font-weight:600;line-height:1.45}
+.voice-answer.error{color:var(--warn)}
+.voice-pending strong{display:block;margin-bottom:6px}
+.voice-pending ul{margin:0 0 12px;padding-left:18px;display:grid;gap:3px}
+.voice-buttons{display:flex;gap:8px}
+.voice-buttons button{width:auto;margin:0;padding:10px 16px;justify-content:center}
+.voice-buttons .voice-cancel{background:transparent!important;border:1px solid var(--line)!important;color:var(--ink)!important}
+.voice-type{display:flex;gap:6px;margin-top:6px}
+.voice-type input{flex:1;min-width:0}
+.voice-type button{width:auto;margin:0;padding:8px 14px;justify-content:center}
+.voice-examples{margin:10px 0 0;color:var(--mute);font-size:.75rem;line-height:1.5}
+@media (max-width:900px){main{padding-bottom:170px}}
+@media (min-width:901px){
+ .home-mic-dock{left:24px;transform:none;bottom:96px;display:flex;flex-direction:row;align-items:center;gap:10px}
+ .home-mic-dock .home-mic{width:58px;height:58px;min-height:58px;border:0}
+ .home-mic-dock .home-voice-status:not([data-phase=idle]){position:static;max-width:200px}
+ .voice-card{left:24px;transform:none;bottom:170px}
+}

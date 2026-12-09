@@ -52,7 +52,7 @@ function PendingRow({person,dni,period,rate,last,monthly,setRows}:{person:string
   <td data-label="Importe del porcentaje">{preview!==null?money(preview):'—'}</td>
   <td data-label="Restar ($)"><input aria-label={'Ajuste de '+person} inputMode="decimal" value={fixed} onChange={e=>setFixed(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')save();}}/></td>
   <td data-label="Dinero de Nico">{preview!==null&&d!==null&&d<=preview?money(preview-d):'—'}</td>
-  <td data-label="A rendir">{preview!==null&&n!==null&&d!==null&&d<=preview?money(n-preview+d):'—'}</td>
+  <td data-label="A rendir">{preview!==null&&n!==null?money(n-preview):'—'}</td>
   <td className="pending-actions">
    <button type="button" disabled={busy} onClick={save}>Guardar</button>
    <button type="button" className="row-upload" disabled={busy} onClick={()=>file.current?.click()}>{busy?'Leyendo…':'Subir recibo'}</button>

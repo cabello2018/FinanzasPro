@@ -67,10 +67,60 @@ section{padding:24px clamp(16px,2vw,32px)}header{margin-bottom:14px}header h1{fo
 .voice-type input{flex:1;min-width:0}
 .voice-type button{width:auto;margin:0;padding:8px 14px;justify-content:center}
 .voice-examples{margin:10px 0 0;color:var(--mute);font-size:.75rem;line-height:1.5}
-@media (max-width:900px){main{padding-bottom:170px}}
+
 @media (min-width:901px){
  .home-mic-dock{left:24px;transform:none;bottom:96px;display:flex;flex-direction:row;align-items:center;gap:10px}
  .home-mic-dock .home-mic{width:58px;height:58px;min-height:58px;border:0}
  .home-mic-dock .home-voice-status:not([data-phase=idle]){position:static;max-width:200px}
  .voice-card{left:24px;transform:none;bottom:170px}
+}
+
+/* ===== Celular: versión cómoda y prolija ===== */
+.navshort{display:none}
+@media (max-width:900px){
+ html,body{overscroll-behavior-y:none}
+ main{padding-bottom:calc(112px + env(safe-area-inset-bottom))}
+ section{padding:14px 12px}
+ /* Encabezado */
+ header{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:nowrap}
+ header h1{font-size:22px;line-height:1.15}
+ header small{font-size:11px}
+ .header-month{width:auto;min-width:150px;font-size:13px;padding:8px 10px}
+ .notice{font-size:10.5px;line-height:1.35;padding:7px 10px;margin:10px 0}
+ /* Importes sin cortarse en dos renglones */
+ .heroTotals h3{white-space:nowrap;font-size:clamp(15px,4.6vw,22px)}
+ .premium-metrics h2,.cards h2{white-space:nowrap;font-size:clamp(14px,4.4vw,18px)}
+ .hero-breakdown strong,.payroll-total strong{white-space:nowrap}
+ /* Accesos de descarga como chips en una sola línea */
+ .utility-bar{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:8px;padding:2px 0 6px;scrollbar-width:none;justify-content:flex-start}
+ .utility-bar::-webkit-scrollbar{display:none}
+ .utility-bar button{flex:0 0 auto;width:auto;white-space:nowrap;margin:0;padding:8px 12px;border-radius:999px;border:1px solid var(--line);font-size:12px}
+ /* Campos de 16 px: el iPhone no hace zoom al tocarlos */
+ input,select,textarea{font-size:16px}
+ /* Barra inferior: 2 secciones, micrófono al centro, 3 secciones */
+ aside{display:grid;grid-template-columns:1fr 1fr 78px 1fr 1fr 1fr;align-items:stretch;overflow:visible;height:calc(70px + env(safe-area-inset-bottom));padding:6px 6px calc(6px + env(safe-area-inset-bottom));gap:2px}
+ aside>button{min-width:0;width:100%;height:58px;padding:4px 2px;border-radius:14px;font-size:10.5px;font-weight:600;gap:4px;line-height:1}
+ aside>button:nth-of-type(1){grid-column:1}aside>button:nth-of-type(2){grid-column:2}
+ aside>button:nth-of-type(3){grid-column:4}aside>button:nth-of-type(4){grid-column:5}aside>button:nth-of-type(5){grid-column:6}
+ aside>button .navicon svg{width:22px;height:22px}
+ aside>button.active{background:transparent;color:#5ea2ff;box-shadow:none}
+ aside>button.active .navicon{background:#173b78;border-radius:10px;padding:3px 10px}
+ .navfull{display:none}.navshort{display:block;white-space:nowrap}
+ .home-mic-dock{left:calc(6px + 2*((100% - 12px - 78px - 10px)/5) + 4px + 39px);bottom:calc(26px + env(safe-area-inset-bottom));z-index:31}
+ .home-mic-dock .home-mic{width:62px;height:62px;min-height:62px;border:4px solid #0c1726}
+ .voice-card{bottom:calc(108px + env(safe-area-inset-bottom));max-height:62vh}
+ /* Tarjetas de Personal y Movimientos en lugar de tablas anchas */
+ .people-table tr,.movements-table tr{grid-template-columns:1fr 1fr;gap:10px;padding:13px;margin:10px 0}
+ .people-table td:nth-child(6),.people-table td:nth-child(7){background:none;padding:0}
+ .payroll-responsive td.row-actions{grid-column:1/-1;flex-direction:row;gap:8px}
+ .payroll-responsive td.row-actions:before{display:none}
+ .payroll-responsive td.row-actions button{flex:1;margin:0;justify-content:center;width:auto}
+ .movements-table td:first-child{font-weight:600}
+ .paytoolbar{flex-wrap:wrap;gap:8px}
+ .paytoolbar input{flex:1 1 100%}
+}
+@media (max-width:380px){
+ aside>button{font-size:9.5px}
+ header h1{font-size:20px}
+ .header-month{min-width:138px;font-size:12px}
 }

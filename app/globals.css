@@ -88,11 +88,18 @@ section{padding:24px clamp(16px,2vw,32px)}header{margin-bottom:14px}header h1{fo
  .header-month{width:auto;min-width:150px;font-size:13px;padding:8px 10px}
  .notice{font-size:10.5px;line-height:1.35;padding:7px 10px;margin:10px 0}
  /* Importes sin cortarse en dos renglones */
- .heroTotals h3{white-space:nowrap;font-size:clamp(15px,4.6vw,22px)}
- .premium-metrics h2,.cards h2{white-space:nowrap;font-size:clamp(14px,4.4vw,18px)}
+ .heroTotals{gap:8px}
+ .heroTotals>div{grid-template-columns:22px minmax(0,1fr);column-gap:7px}
+ .heroTotals>div svg{width:20px;height:20px}
+ .heroTotals h3{white-space:nowrap;font-size:clamp(13px,3.9vw,18px);letter-spacing:-.2px}
+ .heroTotals small{font-size:11px}
+ .premium-metrics article{gap:8px;padding:11px;min-width:0}
+ .premium-metrics article>div{min-width:0}
+ .premium-metrics .metric-icon{width:30px;height:30px;flex:0 0 30px}
+ .premium-metrics h2,.cards h2{white-space:nowrap;font-size:clamp(13px,3.8vw,17px);letter-spacing:-.2px}
  .hero-breakdown strong,.payroll-total strong{white-space:nowrap}
  /* Accesos de descarga como chips en una sola línea */
- .utility-bar{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:8px;padding:2px 0 6px;scrollbar-width:none;justify-content:flex-start}
+ .utility-bar{display:flex;flex-wrap:wrap;gap:8px;padding:2px 0 6px;justify-content:flex-start}
  .utility-bar::-webkit-scrollbar{display:none}
  .utility-bar button{flex:0 0 auto;width:auto;white-space:nowrap;margin:0;padding:8px 12px;border-radius:999px;border:1px solid var(--line);font-size:12px}
  /* Campos de 16 px: el iPhone no hace zoom al tocarlos */

@@ -40,7 +40,7 @@ export default function People({people,rows,period,identities,setIdentities,setR
   <div className="paytoolbar"><h2>Personal · {people.length}</h2><button onClick={onAdd}>＋ Agregar empleado y recibo</button></div>
   <p>{monthly.length} recibos cargados en el mes seleccionado · {missingReceipt} sin recibo · {missingDni} sin DNI.</p>
   {message&&<p role={message.error?'alert':'status'}>{message.text}</p>}
-  <div className="paytable"><table>
+  <div className="paytable payroll-responsive people-table"><table>
    <thead><tr><th>Empleado</th><th>DNI</th><th>Recibo del mes</th><th></th></tr></thead>
    <tbody>{people.map(p=>{
     const own=monthly.filter(r=>r.employee===p);
@@ -48,7 +48,7 @@ export default function People({people,rows,period,identities,setIdentities,setR
      <td data-label="Empleado"><span className="employee-initial">{p.trim().slice(0,1).toUpperCase()}</span>{p}</td>
      <td data-label="DNI"><input aria-label={'DNI de '+p} inputMode="numeric" maxLength={10} placeholder="Agregar DNI" key={identities[p]||''} defaultValue={identities[p]?fmtDni(identities[p]):''} onBlur={e=>save(p,e.target)} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></td>
      <td data-label="Recibo del mes">{own.length?fmt(own.reduce((s,r)=>s+r.net,0)):'Sin recibo en este mes'}</td>
-     <td><button onClick={()=>onOpen(p,own.length>0)}>{own.length?'Ver liquidación':'Cargar recibo'}</button></td>
+     <td data-label="" className="row-actions"><button onClick={()=>onOpen(p,own.length>0)}>{own.length?'Ver liquidación':'Cargar recibo'}</button></td>
     </tr>;
    })}</tbody>
   </table></div>

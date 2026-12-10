@@ -52,11 +52,11 @@ export default function Movements({entries,setEntries,period,filter}:{entries:En
    {editing!==null&&<button type="button" onClick={reset}>Cancelar</button>}
   </form>
   {error&&<p role="alert">{error}</p>}
-  <div className="paytable"><table>
+  <div className="paytable payroll-responsive movements-table"><table>
    <thead><tr><th>Concepto</th><th>Tipo</th><th>Importe</th><th>Acciones</th></tr></thead>
    <tbody>{visible.map((v,i)=><tr key={v.id||'sin-id-'+i}>
-    <td>{v.name}</td><td>{v.kind}</td><td>{fmt(v.amount)}</td>
-    <td>
+    <td data-label="Concepto">{v.name}</td><td data-label="Tipo">{v.kind}</td><td data-label="Importe">{fmt(v.amount)}</td>
+    <td data-label="" className="row-actions">
      <button type="button" onClick={()=>{setEditing(v);setName(v.name);setAmount(String(v.amount/100).replace('.',','));setKind(v.kind);setError('');}}>Editar</button>{' '}
      <button type="button" onClick={()=>remove(v)}>Eliminar</button>
     </td>

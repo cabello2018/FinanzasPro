@@ -114,7 +114,7 @@ export async function readReceipt(file:File):Promise<string[]>{
   const paper=findPaper(bctx,base.width,base.height);
   const texts:string[]=[];
   try{
-   const runs2:[number,number,boolean][]=[];
+   type PassMode=typeof t.PSM[keyof typeof t.PSM];const runs2:[number,PassMode,boolean][]=[];
    if(paper){const target=Math.min(6,Math.max(1,1700/paper.w)),big=Math.min(6,Math.max(1,2200/paper.w));runs2.push([target,t.PSM.SINGLE_BLOCK,false],[big,t.PSM.SINGLE_BLOCK,true],[target,t.PSM.AUTO,true]);}
    for(const [factor,mode,invert] of runs2){
     const c=document.createElement('canvas');c.width=Math.round(paper!.w*factor);c.height=Math.round(paper!.h*factor);

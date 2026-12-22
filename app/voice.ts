@@ -52,7 +52,7 @@ function distance(a:string,b:string){
  return dp[a.length][b.length];
 }
 
-const STOP=new Set(['de','del','la','las','los','el','y','para','con','por','que','cuanto','cuanta','sueldo','neto','recibo','cobro','cobra','fue','es','le','a','en','mes','este','pasado','restar','resta','descontar','descuento','ajuste','nico','total','dinero','rendir','gasto','ingreso','hola','dame','decime','pasar','ir','ver','cual','cuales','sus','su','mi','me','tengo','queda','quedo','cargar','carga','poner','pone','porcentaje','por','ciento','empleado','empleados']);
+const STOP=new Set(['de','del','la','las','los','el','y','para','con','por','que','cuanto','cuanta','sueldo','neto','recibo','cobro','cobra','fue','es','le','a','en','mes','este','pasado','restar','resta','descontar','descuento','ajuste','nico','total','dinero','rendir','gasto','ingreso','hola','dame','decime','pasar','ir','ver','cual','cuales','sus','su','mi','me','tengo','queda','quedo','cargar','carga','poner','pone','porcentaje','por','ciento','empleado','empleados','aguinaldo','bono']);
 
 // Busca qué personas cargadas se nombran en el texto. Tolera errores chicos del dictado ("albarrasin").
 export function findPeople(text:string,people:string[]):string[]{
@@ -96,7 +96,7 @@ export type Command=
  |{type:'ask-employees';period:string;people:string[]}
  |{type:'ask-missing';period:string}
  |{type:'go';period:string}
- |{type:'set-receipt';period:string;person:string;net?:number;fixed?:number}
+ |{type:'set-receipt';period:string;person:string;kind:'Sueldo'|'Aguinaldo'|'Bono';net?:number;fixed?:number}
  |{type:'movement';period:string;kind:'Gastos'|'Ingresos';amount:number;name:string}
  |{type:'unknown';reason:string};
 
@@ -135,11 +135,22 @@ export function parseCommand(text:string,ctx:{people:string[];period:string;toda
  }
 
  // Cargar o cambiar el recibo de una persona: "Zurita neto 1.183.987 restar 120 mil".
- const net=amountAfter(words,['neto','sueldo','cobro','cobra','recibo']);
+ const kind:'Sueldo'|'Aguinaldo'|'Bono'=/\baguinaldo\b/.test(t)?'Aguinaldo':/\bbono\b/.test(t)?'Bono':'Sueldo';
+ const net=amountAfter(words,['neto','sueldo','cobro','cobra','recibo','aguinaldo','bono']);
  const fixed=amountAfter(words,['restar','resta','restale','descontar','descontale','descuento','ajuste','sacale','saca']);
- if(!asking&&(net!==undefined||fixed!==undefined)){
+ // "bono de Juárez 200 mil": si se nombró aguinaldo o bono y el importe no va pegado, toma el primer importe que no sea lo que se resta.
+ let netAmount=net;
+ if(netAmount===undefined&&kind!=='Sueldo'){
+  const restKeys=['restar','resta','restale','descontar','descontale','descuento','ajuste','sacale','saca'];
+  for(let i=0;i<words.length;i++){
+   if(restKeys.includes(words[i])){i++;while(i<words.length&&readAmount(words.slice(i))?.used)i+=readAmount(words.slice(i))!.used;continue;}
+   const a=readAmount(words.slice(i));
+   if(a&&a.cents>=100000){netAmount=a.cents;break;}
+  }
+ }
+ if(!asking&&(netAmount!==undefined||fixed!==undefined)){
   if(people.length!==1)return {type:'unknown',reason:people.length?'Nombraste a más de una persona. Cargá de a una.':'No reconocí a ningún empleado cargado en el texto.'};
-  return {type:'set-receipt',period,person:people[0],...(net!==undefined?{net}:{}),...(fixed!==undefined?{fixed}:{})};
+  return {type:'set-receipt',period,person:people[0],kind,...(netAmount!==undefined?{net:netAmount}:{}),...(fixed!==undefined?{fixed}:{})};
  }
 
  // Preguntas.

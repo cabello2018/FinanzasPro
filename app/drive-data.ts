@@ -14,13 +14,13 @@ export function mergeInitial(local:Snapshot,remote:Snapshot,keepLocalPayroll=fal
  const rows=[...remote.rows],entries=[...remote.entries];
  for(const row of local.rows){
   const matches=rows.map((candidate,index)=>({candidate,index})).filter(({candidate})=>
-   candidate.id===row.id||(candidate.period===row.period&&(
+   candidate.id===row.id||(candidate.period===row.period&&(candidate.receiptKind??"Sueldo")===(row.receiptKind??"Sueldo")&&(
     (!!row.dni&&row.dni===candidate.dni)||norm(candidate.employee)===norm(row.employee)
    )));
   if(matches.length>1)throw Error('Hay liquidaciones duplicadas. Revisá las copias antes de sincronizar.');
   const match=matches[0];
   if(!match){rows.push(row);continue;}
-  if(!same({...match.candidate,id:''},{...row,id:''})){
+  if(!same({...match.candidate,id:'',receiptKind:match.candidate.receiptKind??'Sueldo'},{...row,id:'',receiptKind:row.receiptKind??'Sueldo'})){
    if(!keepLocalPayroll)throw new PayrollConflict('Lo que ves en pantalla es distinto de lo guardado en Drive.');
    rows[match.index]=row;
   }

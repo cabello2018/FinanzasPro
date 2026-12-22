@@ -41,8 +41,8 @@ function PendingRow({person,dni,period,rate,last,monthly,setRows}:{person:string
   if(r===null||r>10000){setMsg({text:'Porcentaje inválido.',error:true});return;}
   if(d===null){setMsg({text:'Importe a restar inválido.',error:true});return;}
   if(d>portion(n,r)){setMsg({text:'Lo que se resta no puede superar el '+show(r)+' % del neto.',error:true});return;}
-  if(monthly.some(x=>x.employee===person)){setMsg({text:'Esta persona ya tiene recibo en este mes.',error:true});return;}
-  setRows(old=>old.some(x=>x.employee===person&&x.period===period)?old:[...old,{id:source?source+':0':crypto.randomUUID(),employee:person,period,net:n,fixed:d,...(r!==rate?{rate:r}:{}),...(dni?{dni}:{})}]);
+  if(monthly.some(x=>x.employee===person&&(x.receiptKind??'Sueldo')==='Sueldo')){setMsg({text:'Esta persona ya tiene recibo de sueldo en este mes.',error:true});return;}
+  setRows(old=>old.some(x=>x.employee===person&&x.period===period&&(x.receiptKind??'Sueldo')==='Sueldo')?old:[...old,{id:source?source+':0':crypto.randomUUID(),employee:person,period,net:n,fixed:d,...(r!==rate?{rate:r}:{}),...(dni?{dni}:{})}]);
  }
 
  return <tr className="pending-row">
@@ -63,12 +63,12 @@ function PendingRow({person,dni,period,rate,last,monthly,setRows}:{person:string
 
 export default function PendingRows({people,rows,period,rate,identities,search,setRows}:{people:string[];rows:Row[];period:string;rate:number;identities:Record<string,string>;search:string;setRows:React.Dispatch<React.SetStateAction<Row[]>>}){
  const monthly=rows.filter(r=>r.period===period);
- const pending=people.filter(p=>!monthly.some(r=>r.employee===p)&&p.toLowerCase().includes(search.toLowerCase()));
+ const pending=people.filter(p=>!monthly.some(r=>r.employee===p&&(r.receiptKind??'Sueldo')==='Sueldo')&&p.toLowerCase().includes(search.toLowerCase()));
  if(!pending.length)return null;
  // Recibo más cercano de cada persona (el mes anterior; si no hay, el siguiente) para proponer porcentaje y ajuste.
- const lastOf=(p:string)=>{const own=rows.filter(r=>r.employee===p);return own.filter(r=>r.period<period).sort((a,b)=>b.period.localeCompare(a.period))[0]??own.filter(r=>r.period>period).sort((a,b)=>a.period.localeCompare(b.period))[0];};
+ const lastOf=(p:string)=>{const own=rows.filter(r=>r.employee===p&&(r.receiptKind??'Sueldo')==='Sueldo');return own.filter(r=>r.period<period).sort((a,b)=>b.period.localeCompare(a.period))[0]??own.filter(r=>r.period>period).sort((a,b)=>a.period.localeCompare(b.period))[0];};
  return <>
-  <tr className="pending-title"><td colSpan={8}>Sin recibo en este mes · {pending.length} · cargá el neto o subí la foto del recibo</td></tr>
+  <tr className="pending-title"><td colSpan={8}>Sin recibo de sueldo en este mes · {pending.length} · cargá el neto o subí la foto del recibo</td></tr>
   {pending.map(p=><PendingRow key={p+period} person={p} dni={identities[p]||''} period={period} rate={rate} last={lastOf(p)} monthly={monthly} setRows={setRows}/>)}
  </>;
 }

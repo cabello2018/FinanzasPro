@@ -85,15 +85,17 @@ export default function VoiceAssistant({people,rows,setRows,entries,setEntries,r
    case 'ask-total':return {heard,answer:s.monthly.length?'En '+month+' los recibos suman '+money(s.net)+' · '+s.monthly.length+' empleados.':none};
    case 'ask-summary':return {heard,answer:s.monthly.length?month[0].toUpperCase()+month.slice(1)+' · recibos '+money(s.net)+' · porcentaje '+money(s.pct)+' · restado '+money(s.fixed)+' · para Nico '+money(s.nico)+' · a rendir '+money(s.render)+'.':none};
    case 'ask-missing':{
-    const missing=people.filter(p=>!s.monthly.some(r=>r.employee===p));
-    return {heard,answer:missing.length?'En '+month+' falta el recibo de '+missing.join(', ')+'.':'En '+month+' están todos los recibos cargados.'};
+    const missing=people.filter(p=>!s.monthly.some(r=>r.employee===p&&(r.receiptKind??'Sueldo')==='Sueldo'));
+    return {heard,answer:missing.length?'En '+month+' falta el recibo de sueldo de '+missing.join(', ')+'.':'En '+month+' están todos los recibos cargados.'};
    }
    case 'ask-employees':{
     const parts=cmd.people.map(p=>{
-     const r=s.monthly.find(x=>x.employee===p);
-     if(!r)return p+': sin recibo en '+month;
-     const share=portion(r.net,r.rate??s.rate);
-     return p+': sueldo '+money(r.net)+' · para Nico '+money(share-r.fixed)+' · a rendir '+money(r.net-share);
+     const own=s.monthly.filter(x=>x.employee===p).sort((a,b)=>['Sueldo','Aguinaldo','Bono'].indexOf(a.receiptKind??'Sueldo')-['Sueldo','Aguinaldo','Bono'].indexOf(b.receiptKind??'Sueldo'));
+     if(!own.length)return p+': sin recibo en '+month;
+     const line=(r:Row)=>{const share=portion(r.net,r.rate??s.rate);return (r.receiptKind??'Sueldo').toLowerCase()+' '+money(r.net)+' · para Nico '+money(share-r.fixed)+' · a rendir '+money(r.net-share);};
+     if(own.length===1)return p+': '+line(own[0]);
+     const net=own.reduce((t,r)=>t+r.net,0),share=own.reduce((t,r)=>t+portion(r.net,r.rate??s.rate),0),fixed=own.reduce((t,r)=>t+r.fixed,0);
+     return p+': '+own.map(line).join(' · ')+' · en total '+money(net)+', para Nico '+money(share-fixed)+', a rendir '+money(net-share);
     });
     return {heard,answer:parts.join(' · ')+'.'};
    }
@@ -101,22 +103,22 @@ export default function VoiceAssistant({people,rows,setRows,entries,setEntries,r
    case 'movement':return {heard,pending:{title:cmd.kind==='Gastos'?'Registrar gasto':'Registrar ingreso',lines:[cmd.name,money(cmd.amount),month],
     apply:()=>setEntries(old=>[...old,{id:crypto.randomUUID(),name:cmd.name,amount:cmd.amount,kind:cmd.kind,period:cmd.period}]),done:(cmd.kind==='Gastos'?'Gasto':'Ingreso')+' registrado en '+month+'.'}};
    case 'set-receipt':{
-    const existing=s.monthly.find(r=>r.employee===cmd.person);
-    const own=rows.filter(r=>r.employee===cmd.person&&r.period!==cmd.period).sort((a,b)=>Math.abs(+a.period.replace('-','')-+cmd.period.replace('-',''))-Math.abs(+b.period.replace('-','')-+cmd.period.replace('-','')));
+    const existing=s.monthly.find(r=>r.employee===cmd.person&&(r.receiptKind??'Sueldo')===cmd.kind);
+    const own=rows.filter(r=>r.employee===cmd.person&&r.period!==cmd.period&&(r.receiptKind??'Sueldo')===cmd.kind).sort((a,b)=>Math.abs(+a.period.replace('-','')-+cmd.period.replace('-',''))-Math.abs(+b.period.replace('-','')-+cmd.period.replace('-','')));
     const net=cmd.net??existing?.net;
-    if(net===undefined)return {heard,answer:cmd.person+' no tiene recibo en '+month+'. Decime el neto, por ejemplo: "'+cmd.person.split(/[ ,]+/)[0]+' neto 1.200.000".',error:true};
+    if(net===undefined)return {heard,answer:cmd.person+' no tiene recibo de '+cmd.kind.toLowerCase()+' en '+month+'. Decime el neto, por ejemplo: "'+cmd.person.split(/[ ,]+/)[0]+' neto 1.200.000".',error:true};
     const rate=existing?.rate??s.rate;
     const fixed=cmd.fixed??existing?.fixed??own[0]?.fixed??0;
     const share=portion(net,rate);
     if(fixed>share)return {heard,answer:'Lo que se resta ('+money(fixed)+') supera el porcentaje ('+money(share)+'). No se cargó nada.',error:true};
-    const lines=[cmd.person+' · '+month,'Sueldo '+money(net)+(existing&&existing.net!==net?' (antes '+money(existing.net)+')':''),'Se resta '+money(fixed)+(existing&&existing.fixed!==fixed?' (antes '+money(existing.fixed)+')':''),'Para Nico '+money(share-fixed)+' · a rendir '+money(net-share)];
+    const lines=[cmd.person+' · '+cmd.kind.toLowerCase()+' · '+month,cmd.kind+' '+money(net)+(existing&&existing.net!==net?' (antes '+money(existing.net)+')':''),'Se resta '+money(fixed)+(existing&&existing.fixed!==fixed?' (antes '+money(existing.fixed)+')':''),'Para Nico '+money(share-fixed)+' · a rendir '+money(net-share)];
     const dni=identities[cmd.person];
-    return {heard,pending:{title:existing?'Cambiar recibo':'Cargar recibo',lines,
+    return {heard,pending:{title:(existing?'Cambiar recibo':'Cargar recibo')+(cmd.kind==='Sueldo'?'':' de '+cmd.kind.toLowerCase()),lines,
      apply:()=>setRows(old=>{
-      const i=old.findIndex(r=>r.employee===cmd.person&&r.period===cmd.period);
+      const i=old.findIndex(r=>r.employee===cmd.person&&r.period===cmd.period&&(r.receiptKind??'Sueldo')===cmd.kind);
       if(i>=0)return old.map((r,j)=>j===i?{...r,net,fixed}:r);
-      return [...old,{id:crypto.randomUUID(),employee:cmd.person,period:cmd.period,net,fixed,...(dni?{dni}:{})}];
-     }),done:'Recibo de '+cmd.person+' guardado en '+month+'.'}};
+      return [...old,{id:crypto.randomUUID(),employee:cmd.person,period:cmd.period,receiptKind:cmd.kind,net,fixed,...(dni?{dni}:{})}];
+     }),done:cmd.kind+' de '+cmd.person+' guardado en '+month+'.'}};
    }
   }
   return {heard,answer:'No entendí.',error:true};

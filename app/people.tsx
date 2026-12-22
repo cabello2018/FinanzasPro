@@ -19,7 +19,7 @@ const fmtDni=(dni:string)=>dni.replace(/\B(?=(\d{3})+(?!\d))/g,'.');
 export default function People({people,rows,period,identities,setIdentities,setRows,fmt,onAdd,onOpen}:{people:string[];rows:Row[];period:string;identities:Record<string,string>;setIdentities:React.Dispatch<React.SetStateAction<Record<string,string>>>;setRows:React.Dispatch<React.SetStateAction<Row[]>>;fmt:(n:number)=>string;onAdd:()=>void;onOpen:(person:string,hasReceipt:boolean)=>void}){
  const [message,setMessage]=useState<{text:string;error:boolean}|null>(null);
  const monthly=rows.filter(r=>r.period===period);
- const missingReceipt=people.filter(p=>!monthly.some(r=>r.employee===p)).length;
+ const missingReceipt=people.filter(p=>!monthly.some(r=>r.employee===p&&(r.receiptKind??'Sueldo')==='Sueldo')).length;
  const missingDni=people.filter(p=>!identities[p]).length;
 
  function save(person:string,input:HTMLInputElement){
@@ -38,7 +38,7 @@ export default function People({people,rows,period,identities,setIdentities,setR
 
  return <article className="employee-panel">
   <div className="paytoolbar"><h2>Personal · {people.length}</h2><button onClick={onAdd}>＋ Agregar empleado y recibo</button></div>
-  <p>{monthly.length} recibos cargados en el mes seleccionado · {missingReceipt} sin recibo · {missingDni} sin DNI.</p>
+  <p>{monthly.length} recibos cargados en el mes seleccionado · {missingReceipt} sin recibo de sueldo · {missingDni} sin DNI.</p>
   {message&&<p role={message.error?'alert':'status'}>{message.text}</p>}
   <div className="paytable payroll-responsive people-table"><table>
    <thead><tr><th>Empleado</th><th>DNI</th><th>Recibo del mes</th><th></th></tr></thead>

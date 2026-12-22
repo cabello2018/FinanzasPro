@@ -41,7 +41,7 @@ export async function buildJournal(snapshot:Snapshot){
  edit('xl/worksheets/sheet1.xml',document=>writeCell(document,'C5',snapshot.period));
  edit('xl/worksheets/sheet2.xml',document=>{
   rows.forEach((row,index)=>{
-   const values=[row.period,row.employee,row.cuil||row.dni||snapshot.identities[row.employee]||'',row.net/100,(row.rate??snapshot.rates[row.period]??3000)/10000,row.fixed/100];
+   const values=[row.period,row.employee+(row.receiptKind&&row.receiptKind!=='Sueldo'?' · '+row.receiptKind:''),row.cuil||row.dni||snapshot.identities[row.employee]||'',row.net/100,(row.rate??snapshot.rates[row.period]??3000)/10000,row.fixed/100];
    values.forEach((value,column)=>writeCell(document,'BCDEFG'[column]+(index+8),value));
    writeCell(document,'K'+(index+8),row.id);
   });

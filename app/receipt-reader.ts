@@ -1,5 +1,8 @@
 import {parseIdentity,validCuil} from './receipt-identity';
+import {parsePeriod as parsePeriodLoose} from './receipt-auto';
 export function parseNet(text:string):string {
+ const verified=text.match(/^NETO VERIFICADO: (\d+\.\d{2})$/m);if(verified)return verified[1];
+ if(/^NETO CANDIDATOS: /m.test(text))return '';
  const lines=text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().split('\n').map(s=>s.trim()).filter(Boolean);
  const label=/(?:\b(?:total\s+net[oa]|net[oa]\s+(?:a\s+)?(?:pagar|cobrar|percibir)|liquido\s+(?:a\s+)?(?:pagar|cobrar|percibir)|importe\s+net[oa]|sueldo\s+neto|neto\s+liquidado|(?:total|monto|importe)\s+(?:neto\s+)?a\s+cobrar|total\s+a\s+percibir)\b|\bnet[oa]\b)/;
  const other=/\b(?:bruto|haberes|descuentos|deducciones|cuil|cuit|legajo|fecha|periodo|aporte|jubilacion)\b/;
@@ -27,10 +30,11 @@ export function parseNet(text:string):string {
  }
  return found.size===1?[...found][0]:'';
 }
+function score(text:string){const id=parseIdentity(text);return Number(!!id.employee)+Number(!!id.dni)+Number(!!parseNet(text))+Number(!!parsePeriodLoose(text));}
 export async function readReceipt(file:File):Promise<string[]>{
  if(!file.size||file.size>20_000_000)throw new Error('Archivo vacío o superior a 20 MB.');
  let worker:Awaited<ReturnType<typeof import('tesseract.js')['createWorker']>>|undefined;
- function score(text:string){const id=parseIdentity(text);return Number(!!id.employee)+Number(!!id.dni)+Number(!!parseNet(text));}
+
  async function ocr(image:HTMLCanvasElement){
   const t=await import('tesseract.js');
   if(!worker)worker=await t.createWorker('spa');
@@ -88,12 +92,87 @@ export async function readReceipt(file:File):Promise<string[]>{
     for(let i=1;i<=pdf.numPages;i++){const page=await pdf.getPage(i);const {items}=await page.getTextContent();const lines:{y:number;parts:{x:number;s:string}[]}[]=[];
      for(const item of items){if(!('str'in item))continue;const x=item.transform[4],y=item.transform[5];let row=lines.find(r=>Math.abs(r.y-y)<3);if(!row){row={y,parts:[]};lines.push(row)}row.parts.push({x,s:item.str});}
      let text=lines.sort((a,b)=>b.y-a.y).map(r=>r.parts.sort((a,b)=>a.x-b.x).map(p=>p.s).join(' ')).join('\n');
-     if(score(text)<3){const base=page.getViewport({scale:1});const viewport=page.getViewport({scale:Math.min(3,2400/Math.max(base.width,base.height))});const canvas=document.createElement('canvas');canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);const ctx=canvas.getContext('2d');if(!ctx)throw new Error('No se pudo renderizar la página');try{await page.render({canvasContext:ctx,viewport}).promise;const recognized=await ocr(canvas);if(score(recognized)>score(text))text=recognized;}finally{canvas.width=0;canvas.height=0}}
+     if(score(text)<3){const base=page.getViewport({scale:1});const viewport=page.getViewport({scale:Math.min(3,2400/Math.max(base.width,base.height))});const canvas=document.createElement('canvas');canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);const ctx=canvas.getContext('2d');if(!ctx)throw new Error('No se pudo renderizar la página');try{await page.render({canvasContext:ctx,viewport}).promise;const recognized=await ocr(canvas);if(score(recognized)>score(text))text='[OCR]\n'+recognized;}finally{canvas.width=0;canvas.height=0}}
      pages.push(text);page.cleanup();
     }return pages;
    }finally{await task.destroy()}
   }
-  if(!/^image\/(jpeg|png|webp)$/.test(file.type))throw new Error('Usá JPG, PNG, WebP o PDF.');
-  const image=await createImageBitmap(file);const canvas=document.createElement('canvas');try{const scale=Math.min(3,3000/Math.max(image.width,image.height));canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));const ctx=canvas.getContext('2d');if(!ctx)throw new Error('No se pudo abrir la imagen');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);return [await ocr(canvas)];}finally{image.close();canvas.width=0;canvas.height=0}
+  if(!/^image\//.test(file.type)&&!/\.(jpe?g|png|webp|heic|heif|gif|bmp)$/i.test(file.name))throw new Error('Usá una foto, captura o PDF.');
+  let image:ImageBitmap;
+  try{image=await createImageBitmap(file);}catch{throw new Error(/heic|heif/i.test(file.type+file.name)?'Este navegador no abre fotos HEIC del iPhone. Mandala como captura de pantalla o en JPG.':'No se pudo abrir la imagen.');}
+  try{return [await readScreenshot(image)];}finally{image.close();}
  }finally{if(worker)await worker.terminate()}
+
+ // Capturas de celular: el recibo ocupa una parte chica de la imagen y las letras miden pocos píxeles.
+ // Se recorta el papel blanco, se agranda ~3 veces y se lee varias veces; el neto y el mes se toman por mayoría.
+ async function readScreenshot(image:ImageBitmap):Promise<string>{
+  const t=await import('tesseract.js');
+  if(!worker)worker=await t.createWorker('spa');
+  const base=document.createElement('canvas');base.width=image.width;base.height=image.height;
+  const bctx=base.getContext('2d',{willReadFrequently:true});if(!bctx)throw new Error('No se pudo abrir la imagen');
+  bctx.fillStyle='#fff';bctx.fillRect(0,0,base.width,base.height);bctx.drawImage(image,0,0);
+  const paper=findPaper(bctx,base.width,base.height);
+  const texts:string[]=[];
+  try{
+   const runs2:[number,number,boolean][]=[];
+   if(paper){const target=Math.min(6,Math.max(1,1700/paper.w)),big=Math.min(6,Math.max(1,2200/paper.w));runs2.push([target,t.PSM.SINGLE_BLOCK,false],[big,t.PSM.SINGLE_BLOCK,true],[target,t.PSM.AUTO,true]);}
+   for(const [factor,mode,invert] of runs2){
+    const c=document.createElement('canvas');c.width=Math.round(paper!.w*factor);c.height=Math.round(paper!.h*factor);
+    const cx=c.getContext('2d');if(!cx)continue;cx.imageSmoothingEnabled=true;cx.imageSmoothingQuality='high';cx.filter='grayscale(1)';
+    cx.drawImage(base,paper!.x,paper!.y,paper!.w,paper!.h,0,0,c.width,c.height);
+    if(invert)invertDarkRows(cx,c.width,c.height);
+    try{await worker.setParameters({tessedit_pageseg_mode:mode,preserve_interword_spaces:'1',user_defined_dpi:'300'});texts.push((await worker.recognize(c)).data.text);}finally{c.width=0;c.height=0;}
+    if(texts.length>=2&&agree(texts))break;
+   }
+   // Imagen sin papel claro, o lectura pobre: el método anterior sobre la imagen completa.
+   if(!texts.length||!texts.some(x=>score(x)>=2)){
+    const scale=Math.min(3,3000/Math.max(image.width,image.height));const full=document.createElement('canvas');full.width=Math.max(1,Math.round(image.width*scale));full.height=Math.max(1,Math.round(image.height*scale));
+    const fx=full.getContext('2d');if(fx){fx.fillStyle='#fff';fx.fillRect(0,0,full.width,full.height);fx.drawImage(image,0,0,full.width,full.height);try{texts.push(await ocr(full));}finally{full.width=0;full.height=0;}}
+   }
+  }finally{base.width=0;base.height=0;}
+  return '[OCR]\n'+combine(texts);
+ }
 }
+
+// Rectángulo del papel (zona clara más grande) en una captura; null si la imagen ya es casi toda papel o no hay papel.
+function findPaper(ctx:CanvasRenderingContext2D,w:number,h:number){
+ const data=ctx.getImageData(0,0,w,h).data;
+ const light=(x:number,y:number)=>{const k=(y*w+x)*4;return data[k]>215&&data[k+1]>215&&data[k+2]>215;};
+ const stepX=Math.max(1,Math.floor(w/200)),stepY=Math.max(1,Math.floor(h/400));
+ const rowOk:boolean[]=[];for(let y=0;y<h;y++){let n=0,m=0;for(let x=0;x<w;x+=stepX){m++;if(light(x,y))n++;}rowOk[y]=n/m>0.55;}
+ // tramo vertical más largo de filas claras (tolera renglones oscuros como las barras de "NETO")
+ let best=[0,0],start=-1,gap=0;
+ for(let y=0;y<=h;y++){if(y<h&&rowOk[y]){if(start<0)start=y;gap=0;}else if(start>=0){gap++;if(gap>Math.max(25,h*0.03)||y===h){const end=y-gap;if(end-start>best[1]-best[0])best=[start,end];start=-1;gap=0;}}}
+ const [top,bottom]=best;if(bottom-top<h*0.15)return null;
+ let left=w,right=0;for(let x=0;x<w;x+=1){let n=0,m=0;for(let y=top;y<bottom;y+=stepY){m++;if(light(x,y))n++;}if(n/m>0.5){if(x<left)left=x;right=x;}}
+ if(right-left<w*0.3)return null;
+ const box={x:left,y:top,w:right-left+1,h:bottom-top+1};
+ return box.w*box.h>w*h*0.9&&box.w>1600?null:box;
+}
+
+// Texto blanco sobre barras oscuras ("SUELDO NETO", "TOTAL A COBRAR"): se invierten esas franjas para leerlas mejor.
+function invertDarkRows(ctx:CanvasRenderingContext2D,w:number,h:number){
+ const img=ctx.getImageData(0,0,w,h),d=img.data;
+ for(let y=0;y<h;y++){let sum=0;for(let x=0;x<w;x+=4)sum+=d[(y*w+x)*4];if(sum/Math.ceil(w/4)<110)for(let x=0;x<w;x++){const k=(y*w+x)*4;d[k]=255-d[k];d[k+1]=255-d[k+1];d[k+2]=255-d[k+2];}}
+ ctx.putImageData(img,0,0);
+}
+const netOf=(t:string)=>parseNet(t.replace(/^NETO (VERIFICADO|CANDIDATOS): .*$/m,''));
+const periodOf=(t:string)=>parsePeriodLoose(t);
+// Dos lecturas coinciden en el neto y en el mes: no hace falta seguir.
+function agree(texts:string[]){
+ const nets=texts.map(netOf).filter(Boolean),periods=texts.map(periodOf).filter(Boolean);
+ return nets.length>=2&&new Set(nets).size===1&&(periods.length===0||new Set(periods).size===1)&&periods.length>=1;
+}
+// Une varias lecturas: el texto más completo y, arriba, el neto y el mes en los que coinciden la mayoría.
+function combine(texts:string[]){
+ if(!texts.length)return '';
+ const best=[...texts].sort((a,b)=>score(b)-score(a))[0];
+ const vote=(values:string[])=>{const c=new Map<string,number>();values.filter(Boolean).forEach(v=>c.set(v,(c.get(v)||0)+1));const top=[...c].sort((a,b)=>b[1]-a[1]);if(!top.length)return '';if(top.length>1&&top[0][1]===top[1][1])return '';return top[0][1]>=Math.min(2,values.filter(Boolean).length)?top[0][0]:'';};
+ const net=vote(texts.map(netOf)),period=vote(texts.map(periodOf));
+ const nets=[...new Set(texts.map(netOf).filter(Boolean))];
+ // Con una sola lectura o con lecturas distintas el neto queda como duda: se muestran las opciones para elegir con un toque.
+ const sure=net&&nets.length===1&&texts.map(netOf).filter(Boolean).length>=2;
+ const header=[sure?'NETO VERIFICADO: '+net:nets.length?'NETO CANDIDATOS: '+nets.join('|'):'',period?'PERIODO VERIFICADO: '+period:''].filter(Boolean).join('\n');
+ return header?header+'\n'+best:best;
+}
+
